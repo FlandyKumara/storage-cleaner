@@ -63,3 +63,6 @@ The tests work inside a temporary folder they create themselves.
 
 ## Design
 See [DESIGN.md](DESIGN.md). The look is inspired by game home-screen menus (stacked light tiles over a dark scene). The background art is an original drawing, and no artwork, logo, or font from any game is used.
+
+## License
+MIT. See [LICENSE](LICENSE).
