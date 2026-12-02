@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+logs/
+# Local working notes and old design versions
+design-backup/
+anti-slop/

@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage Cleaner</title>
+<link rel="icon" href="data:,">
+<style>
+/* One fixed look: light tiles over the yard art, the way the reference home screen works. The art is the identity, so it does not flip with the Windows theme. */
+:root {
+  color-scheme: dark;
+  --ink:#15191c; --paper:#f3f4f2; --paper2:#e6e9ea; --hover:#ffffff; --muted:#4b5359; --line:#c3c8ca; --edge:#646c71;
+  --night:#111a20; --night2:#26343c; --night-line:#6f8d97; --on-night:#f2f4f3; --on-night-muted:#c2ced2;
+  --cyan:#2fc3e6; --cyan-hover:#7fdcf0; --on-cyan:#06202c; --cyan-deep:#0c6d86;
+  --safe:#0c6d86; --check:#7a5000; --action:#3d4a52; --danger:#a31d17; --selected:#d8f1f8;
+  --amber:#f2b51c; --game:#e07a52; --other:#8b9a9f; --free:#2a3a42;
+  --display:Bahnschrift,"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:#0d151a; color:var(--on-night); font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
+#art { position:fixed; inset:0; z-index:-1; overflow:hidden; background:#16222b; }
+#art svg { width:100%; height:100%; display:block; }
+/* The scrim keeps text readable over the art; how dark it gets depends on how much text sits on top. */
+#art .scrim { position:absolute; inset:0; background:rgb(9 14 18 / .74); }
+body:has(#boot:not([hidden])) #art .scrim { background:linear-gradient(90deg, rgb(9 14 18 / .88) 0%, rgb(9 14 18 / .6) 48%, rgb(9 14 18 / .15) 80%); }
+body:has(#app.overview:not([hidden])) #art .scrim { background:linear-gradient(90deg, rgb(9 14 18 / .8) 0%, rgb(9 14 18 / .4) 45%, rgb(9 14 18 / .6) 100%); }
+.wrap { max-width:1280px; margin:0 auto; padding:0 clamp(16px,4vw,48px); }
+h1, h2, h3, .brand, button { font-family:var(--display); }
+h2 { font-size:30px; line-height:1.1; margin:0 0 8px; font-weight:700; }
+h3 { font-size:16px; margin:0; font-weight:600; }
+p { margin:4px 0 12px; max-width:70ch; }
+.muted { color:var(--muted); }
+.paper { background:var(--paper); color:var(--ink); color-scheme:light; }
+/* Notched corner: the one shape every light surface shares. */
+.notch { clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut,18px)),calc(100% - var(--cut,18px)) 100%,0 100%); }
+
+button, select, input[type=search] { font:inherit; color:var(--ink); background:var(--paper); border:1px solid var(--edge); border-radius:0; min-height:44px; padding:8px 14px; }
+button { font-family:var(--display); font-size:16px; }
+button, select, summary, label.pick, .tile { cursor:pointer; }
+button:hover:not(:disabled), select:hover { background:#e2e6e7; }
+button:active:not(:disabled) { transform:translateY(1px); }
+button:disabled { cursor:not-allowed; border-style:dashed; color:var(--muted); }
+button.primary { background:var(--cyan); border-color:var(--cyan); color:var(--on-cyan); font-weight:700; }
+button.primary:hover:not(:disabled) { background:var(--cyan-hover); }
+button.primary:disabled { background:var(--paper2); border-color:var(--edge); }
+button.danger { color:var(--danger); border-color:var(--danger); }
+button.solid-danger { background:var(--danger); border-color:var(--danger); color:#fff; font-weight:700; }
+button.solid-danger:hover:not(:disabled) { background:#861611; }
+button.night { background:var(--night); border-color:var(--night-line); color:var(--on-night); }
+button.night:hover:not(:disabled) { background:var(--night2); }
+button.night:disabled { color:var(--on-night-muted); }
+button.night.danger { color:#ffb3a8; border-color:#ff9384; }
+button.go { background:var(--cyan); border:0; color:var(--on-cyan); font-weight:700; padding-right:36px; clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%); }
+button.go:hover:not(:disabled) { background:var(--cyan-hover); }
+:focus-visible { outline:3px solid var(--cyan); outline-offset:2px; }
+.paper :focus-visible { outline-color:var(--cyan-deep); }
+@media (prefers-reduced-motion: no-preference) { button, label.pick, .tile { transition:background-color .12s; } }
+
+header { color:var(--on-night); }
+header .wrap { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding-top:16px; padding-bottom:16px; }
+header .brand { margin:0; font-size:22px; font-weight:700; }
+header .hint { margin:0; flex:1 1 260px; color:var(--on-night-muted); font-size:14px; }
+
+/* Screen 2: summary. Left column reads the drive, right column is the tile stack. */
+.home { display:flex; flex-wrap:wrap; align-items:center; gap:40px; }
+.info { flex:1 1 360px; min-width:0; display:flex; flex-direction:column; gap:24px; }
+.gaugebox { display:flex; align-items:center; gap:20px; }
+.gauge { flex:none; width:150px; height:150px; }
+h1.drive { margin:0; font-size:clamp(40px,5vw,64px); line-height:.9; font-weight:700; }
+/* A scanned folder path is long, so it gets a smaller size than a drive letter. */
+h1.drive.long { font-size:clamp(24px,2.4vw,34px); line-height:1.1; overflow-wrap:anywhere; }
+.drivesub { margin:8px 0 0; color:var(--on-night-muted); }
+.plate { background:var(--night); border:1px solid #3c5560; padding:12px 16px; max-width:480px; }
+.plate p { margin:0; font-size:14px; }
+.plate .alert { color:#ffcf6b; }
+.map { display:flex; height:14px; overflow:hidden; background:var(--free); gap:3px; max-width:520px; }
+.map i { display:block; min-width:3px; }
+.legend { display:flex; flex-wrap:wrap; gap:4px 18px; list-style:none; margin:10px 0 0; padding:0; font-size:13px; color:var(--on-night-muted); font-variant-numeric:tabular-nums; }
+.legend li::before { content:""; display:inline-block; width:10px; height:10px; margin-right:6px; background:var(--tone); outline:1px solid var(--night-line); }
+.deck { flex:1 1 560px; max-width:720px; min-width:0; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; }
+.tile { --cut:16px; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; gap:6px; min-height:96px; padding:16px 20px; text-align:left; border:0; background:var(--paper); color:var(--ink); clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%); font-weight:400; }
+.tile:hover:not(:disabled) { background:var(--hover); }
+.tile:hover .lab { text-decoration:underline; }
+.tile:focus-visible { outline-offset:-6px; outline-color:var(--cyan-deep); }
+.lab { display:block; font:600 26px/1.05 var(--display); }
+.sub { display:block; color:var(--muted); font:13px/1.4 "Segoe UI",system-ui,sans-serif; overflow-wrap:anywhere; }
+.num { font:700 40px/.85 var(--display); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.num small { font-size:.4em; margin-left:4px; }
+.span6 { grid-column:span 6; } .span4 { grid-column:span 4; } .span3 { grid-column:span 3; } .span2 { grid-column:span 2; }
+.lead-tile { display:flex; min-height:176px; }
+.lead-tile .tile { flex:1; clip-path:none; }
+.lead-tile .num { font-size:clamp(56px,7vw,96px); }
+.lead-tile .num small { font-size:.34em; }
+.side { display:flex; flex-direction:column; width:190px; }
+.side button { flex:1; border:0; text-align:left; padding:0 22px; font-weight:700; }
+.side .open { flex:1.3; background:var(--cyan); color:var(--on-cyan); font-size:24px; }
+.side .open:hover:not(:disabled) { background:var(--cyan-hover); }
+.side .all { background:var(--cyan-deep); color:#fff; font-size:18px; font-weight:600; }
+.side .all:hover:not(:disabled) { background:#0b6178; }
+.side button:focus-visible { outline:3px solid var(--ink); outline-offset:-6px; }
+.side button:disabled { background:var(--paper2); color:var(--muted); }
+.side .open small { display:block; font:400 13px "Segoe UI",sans-serif; }
+.big .num { font-size:56px; }
+@media (min-width:1100px) { .deck { transform:perspective(1800px) rotateY(-11deg) rotateZ(-1.2deg); transform-origin:right center; } }
+
+/* Screen 3: list */
+.back { margin:4px 0 0; }
+.layout { display:flex; flex-wrap:wrap; gap:20px; margin-top:16px; padding-bottom:140px; align-items:flex-start; }
+nav.cats { flex:1 1 240px; max-width:280px; }
+nav.cats h3 { color:var(--on-night-muted); font-size:13px; margin:16px 0 6px; }
+nav.cats h3:first-child { margin-top:0; }
+nav.cats button + button { margin-top:3px; }
+nav.cats button { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; min-height:48px; text-align:left; background:rgb(17 26 32 / .92); color:var(--on-night); border:0; font-size:17px; }
+nav.cats button:hover { background:var(--night2); }
+nav.cats button span:last-child { color:var(--on-night-muted); font:13px "Segoe UI",sans-serif; white-space:nowrap; font-variant-numeric:tabular-nums; }
+nav.cats button[aria-current=page], nav.cats button[aria-current=page]:hover { background:var(--paper); color:var(--ink); font-weight:700; clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%); }
+nav.cats button[aria-current=page] span:last-child { color:var(--muted); }
+.navselect { display:none; color:var(--on-night); }
+#view { --cut:24px; flex:999 1 560px; min-width:0; padding:24px 28px 28px; }
+#view > h2 { font-size:34px; }
+.tools { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
+.tag { display:inline-block; background:var(--tone); color:#fff; padding:2px 20px 2px 10px; font:600 14px/1.6 var(--display); margin-bottom:8px; clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%); }
+ul.rows { list-style:none; margin:0; padding:0; border-top:2px solid var(--ink); }
+.row { display:grid; grid-template-columns:44px minmax(0,1fr) auto; gap:0 10px; align-items:start; padding:10px 0; border-bottom:1px solid var(--line); }
+.row.plain { grid-template-columns:minmax(0,1fr) auto; }
+.row:has(input:checked) { background:var(--selected); }
+label.pick { display:flex; justify-content:center; align-items:center; width:44px; height:44px; }
+label.pick:hover { background:var(--paper2); }
+label.pick:focus-within { outline:3px solid var(--cyan-deep); outline-offset:-3px; }
+input[type=checkbox] { width:20px; height:20px; margin:0; cursor:pointer; accent-color:var(--cyan-deep); }
+.name { font-weight:600; overflow-wrap:anywhere; }
+.row .sub { font-size:13px; }
+.size { text-align:right; white-space:nowrap; font:600 20px/1.3 var(--display); font-variant-numeric:tabular-nums; padding-right:4px; }
+.bar { height:4px; background:var(--tone,var(--cyan-deep)); margin-top:6px; min-width:2px; }
+.row button, details button { margin-top:6px; }
+summary { min-height:44px; display:flex; align-items:center; gap:6px; color:var(--safe); width:max-content; font-weight:600; }
+summary::before { content:"+"; font-weight:700; }
+details[open] summary::before { content:"\2212"; }
+.group { margin-top:16px; }
+.warn { color:var(--danger); font-weight:600; }
+.field { display:block; font-weight:600; margin-bottom:4px; }
+input[type=search] { width:100%; margin-bottom:12px; }
+.treemap { position:relative; height:320px; margin:0 0 16px; }
+.treemap > * { position:absolute; display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; margin:0; min-height:0; padding:4px 6px; overflow:hidden; text-align:left; border:2px solid var(--paper); font:13px/1.3 "Segoe UI",sans-serif; }
+.treemap span { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.treemap > button { background:var(--selected); }
+.treemap > button:hover { background:var(--paper2); box-shadow:inset 0 0 0 2px var(--cyan-deep); }
+.treemap > button:focus-visible { outline-offset:-4px; z-index:1; }
+.treemap > div { background:#d3d8d9; }
+.treemap > :empty { padding:0; border-width:1px; }
+
+/* Tray and dialog. The red hatch only appears when something will be deleted permanently. */
+.tray { position:fixed; left:0; right:0; bottom:0; border-top:4px solid var(--cyan); }
+.tray.permanent { border-top:0; }
+.tray.permanent::before, dialog.permanent::before { content:""; display:block; height:10px; background:repeating-linear-gradient(135deg,var(--danger) 0 10px,var(--paper) 10px 20px); }
+dialog.permanent::before { flex:none; }
+.tray .wrap { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding-top:12px; padding-bottom:12px; }
+.tray p { margin:0; flex:1 1 240px; }
+#toast { position:fixed; top:12px; right:12px; left:12px; margin:0 auto; max-width:480px; border:2px solid var(--danger); padding:10px 14px; z-index:5; }
+#toast:empty { display:none; }
+.sr { position:absolute; top:0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+/* Dialog: the title and buttons stay put, only the content scrolls. The dark backdrop separates it from the page, so no shadow. */
+dialog { --cut:28px; width:min(820px,calc(100vw - 32px)); max-height:min(88vh,760px); margin:auto; padding:0; border:0; border-radius:0; }
+dialog[open] { display:flex; flex-direction:column; overflow:hidden; }
+dialog::backdrop { background:rgb(0 0 0 / .74); }
+dialog h2 { margin:0; padding:22px 28px 16px; font-size:clamp(26px,3vw,36px); border-bottom:3px solid var(--ink); }
+.content { overflow:auto; min-height:0; padding:20px 28px; }
+.content > p:last-child { margin-bottom:0; }
+.content p { max-width:none; font-size:16px; }
+.block { margin-bottom:20px; border-top:6px solid var(--tone); background:var(--paper2); }
+.block h3 { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 16px; padding:12px 16px; font-size:22px; }
+.block h3 span:last-child { font-size:36px; line-height:1; color:var(--tone); font-variant-numeric:tabular-nums; }
+.block ul { list-style:none; margin:0; padding:0 16px; }
+.block li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; align-items:center; padding:10px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+dialog .tools { justify-content:flex-end; gap:12px; margin:0; padding:16px 28px 28px; border-top:1px solid var(--line); }
+dialog .tools button { min-width:170px; min-height:56px; font-size:20px; font-weight:700; }
+dialog .tools button:last-child { padding-right:36px; clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%); }
+
+/* Screen 1: title and loading */
+.boot { position:relative; min-height:100vh; display:flex; align-items:center; }
+.boot .wrap { width:100%; display:flex; flex-direction:column; gap:36px; padding-top:48px; padding-bottom:80px; }
+.boot h1 { font-size:clamp(64px,10vw,140px); line-height:.84; margin:0; font-weight:700; }
+.boot h1 span { display:block; }
+.slab { --cut:28px; width:min(560px,100%); padding:28px 32px 36px; }
+.slab .lead { font:600 24px/1.25 var(--display); margin:0 0 4px; }
+.slab #idle .muted { margin:0 0 24px; }
+.start { min-height:64px; padding:0 60px 0 26px; font-size:26px; border:0; clip-path:polygon(0 0,100% 0,calc(100% - 22px) 100%,0 100%); }
+.start:focus-visible { outline:3px solid var(--ink); outline-offset:-8px; }
+#resume { border:2px solid var(--ink); background:transparent; font-size:18px; font-weight:600; }
+.stagebar { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
+#stage { font:600 24px/1.2 var(--display); margin:0; }
+#percent { font:700 72px/.85 var(--display); font-variant-numeric:tabular-nums; }
+.progress { height:14px; background:#d3d8d9; margin:16px 0 12px; }
+.progress i { display:block; height:100%; width:0; background:var(--cyan-deep); }
+#counts { margin:0 0 4px; font-variant-numeric:tabular-nums; }
+#current { min-height:2.8em; margin:0; overflow-wrap:anywhere; font-size:13px; color:var(--muted); }
+#motion { position:absolute; right:24px; bottom:24px; z-index:2; font-size:14px; }
+@media (min-width:1100px) { .slab { transform:perspective(1600px) rotateY(9deg) rotateZ(-1deg); transform-origin:left center; } }
+
+/* .motion follows the Windows setting unless changed with the Animation button. */
+.motion .progress i { transition:width .6s linear; }
+.motion .scanning .progress i { background:repeating-linear-gradient(135deg,var(--cyan-deep) 0 14px,#9fe3f2 14px 20px); animation:flow 1s linear infinite; }
+.motion .enter { animation:enter .35s ease-out; }
+.motion .enter .deck > * { animation:tile .4s ease-out backwards; }
+.motion .enter .deck > :nth-child(2) { animation-delay:.05s; }
+.motion .enter .deck > :nth-child(3) { animation-delay:.1s; }
+.motion .enter .deck > :nth-child(n+4) { animation-delay:.15s; }
+@keyframes flow { to { background-position:28px 0; } }
+/* Only position moves, so text stays readable even if an animation stalls. */
+@keyframes enter { from { transform:translateY(12px); } }
+@keyframes tile { from { transform:translateX(24px); } }
+
+/* Summary fills the window. */
+#app.overview { display:flex; flex-direction:column; min-height:100vh; }
+#app.overview main { flex:1; display:flex; flex-direction:column; justify-content:center; padding-bottom:24px; }
+body:has(#tray:not([hidden])) #app.overview main { padding-bottom:140px; }
+
+@media (max-width:760px) {
+  .boot .wrap { padding-bottom:88px; gap:24px; }
+  .slab { padding:20px; }
+  .start { font-size:22px; padding-right:48px; }
+  #percent { font-size:56px; }
+  header .hint { display:none; }
+  nav.cats { max-width:none; }
+  nav.cats .groups { display:none; }
+  .navselect { display:block; }
+  .navselect select { width:100%; }
+  #view { padding:16px; }
+  #view > h2 { font-size:26px; }
+  .treemap { height:260px; }
+  .gauge { width:110px; height:110px; }
+  .deck { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .deck > * { grid-column:span 2; }
+  .deck .span2, .deck .span3 { grid-column:span 1; }
+  .lead-tile { flex-direction:column; }
+  .side { width:auto; flex-direction:row; }
+  .side button { min-height:56px; }
+  .side .open { font-size:20px; }
+  .tile { padding:12px 14px; min-height:80px; }
+  .lab { font-size:20px; }
+  .big .num { font-size:40px; }
+  dialog h2, .content, dialog .tools { padding-left:16px; padding-right:16px; }
+  dialog .tools button { flex:1; min-width:0; font-size:17px; }
+  .block h3 span:last-child { font-size:26px; }
+  .tray p { flex-basis:100%; }
+  .tray button { flex:1; padding-left:8px; padding-right:8px; font-size:14px; }
+}
+</style>
+</head>
+<body>
+<div id="art" aria-hidden="true">
+<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#121c23"/><stop offset=".55" stop-color="#29404c"/><stop offset=".82" stop-color="#557480"/><stop offset="1" stop-color="#6f8d97"/></linearGradient>
+<linearGradient id="beam" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9f6f8" stop-opacity=".16"/><stop offset="1" stop-color="#e9f6f8" stop-opacity="0"/></linearGradient>
+<pattern id="ribs" width="14" height="10" patternUnits="userSpaceOnUse"><rect width="2" height="10" fill="#000" fill-opacity=".22"/></pattern>
+<pattern id="hatch" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="11" height="22" fill="#e0a52a"/><rect x="11" width="11" height="22" fill="#1a242b"/></pattern>
+</defs>
+<rect width="1600" height="1000" fill="url(#sky)"/>
+<g fill="none" stroke="#a9c7cf"><circle cx="1180" cy="300" r="400" stroke-opacity=".10" stroke-width="2"/><circle cx="1180" cy="300" r="300" stroke-opacity=".08"/><circle cx="1180" cy="300" r="190" stroke-opacity=".12" stroke-width="2"/><circle cx="1180" cy="300" r="46" stroke-opacity=".18" stroke-width="3"/><path d="M1180 300 L1540 120" stroke-opacity=".14" stroke-width="3"/></g>
+<polygon points="380,0 720,0 1600,820 1600,1000 1240,1000" fill="url(#beam)"/>
+<g fill="#22343e"><rect x="760" y="430" width="70" height="330"/><rect x="840" y="380" width="46" height="380"/><rect x="900" y="470" width="110" height="290"/><rect x="1030" y="410" width="60" height="350"/><rect x="1110" y="500" width="140" height="260"/><rect x="1270" y="450" width="54" height="310"/><rect x="1340" y="520" width="120" height="240"/><rect x="1480" y="470" width="120" height="290"/></g>
+<g fill="#a9dbe6" fill-opacity=".5"><rect x="776" y="460" width="6" height="4"/><rect x="800" y="500" width="6" height="4"/><rect x="856" y="420" width="6" height="4"/><rect x="930" y="520" width="6" height="4"/><rect x="1046" y="450" width="6" height="4"/><rect x="1140" y="540" width="6" height="4"/><rect x="1290" y="490" width="6" height="4"/><rect x="1500" y="510" width="6" height="4"/></g>
+<g stroke="#9fb7bf" stroke-opacity=".55" fill="none" stroke-width="3"><path d="M1390 760 L1390 250 L1560 250"/><path d="M1390 250 L960 250"/><path d="M1390 300 L1440 250 M1390 340 L1480 250 M1390 300 L1340 250 M1390 340 L1300 250"/><path d="M1060 250 L1060 400"/></g>
+<rect x="1046" y="400" width="28" height="18" fill="#30c3e3"/>
+<rect x="0" y="690" width="300" height="120" fill="#2b3e48"/><rect x="0" y="690" width="300" height="120" fill="url(#ribs)"/>
+<rect x="300" y="700" width="260" height="110" fill="#33505c"/><rect x="300" y="700" width="260" height="110" fill="url(#ribs)"/>
+<rect x="560" y="720" width="240" height="90" fill="#24353f"/><rect x="560" y="720" width="240" height="90" fill="url(#ribs)"/>
+<rect x="40" y="570" width="280" height="120" fill="#3b5a66"/><rect x="40" y="570" width="280" height="120" fill="url(#ribs)"/>
+<rect x="320" y="590" width="200" height="110" fill="#2a3b45"/><rect x="320" y="590" width="200" height="110" fill="url(#ribs)"/>
+<rect x="0" y="450" width="230" height="120" fill="#2f4651"/><rect x="0" y="450" width="230" height="120" fill="url(#ribs)"/>
+<rect x="230" y="470" width="150" height="120" fill="#22323b"/><rect x="230" y="470" width="150" height="120" fill="url(#ribs)"/>
+<rect x="60" y="330" width="210" height="120" fill="#405f6b"/><rect x="60" y="330" width="210" height="120" fill="url(#ribs)"/>
+<rect x="320" y="676" width="200" height="14" fill="url(#hatch)"/><rect x="0" y="556" width="230" height="14" fill="url(#hatch)"/>
+<rect x="300" y="700" width="260" height="3" fill="#c9e7ee" fill-opacity=".35"/><rect x="40" y="570" width="280" height="3" fill="#c9e7ee" fill-opacity=".35"/><rect x="60" y="330" width="210" height="3" fill="#c9e7ee" fill-opacity=".35"/>
+<rect x="248" y="396" width="12" height="12" fill="#30c3e3"/><rect x="508" y="610" width="10" height="10" fill="#30c3e3"/>
+<rect x="0" y="810" width="1600" height="190" fill="#0d151a"/>
+<g stroke="#6f8d97" stroke-opacity=".35" stroke-width="2"><path d="M0 840 L1600 840"/><path d="M120 1000 L420 840 M520 1000 L700 840 M920 1000 L980 840 M1320 1000 L1260 840"/></g>
+</svg>
+<div class="scrim"></div>
+</div>
+<section class="boot" id="boot" aria-labelledby="boot-title"><div class="wrap">
+  <h1 id="boot-title"><span>Storage</span> <span>Cleaner</span></h1>
+  <div class="slab paper notch">
+    <p class="lead" id="drive">Connecting to the program...</p>
+    <div id="idle">
+      <p class="muted">Scanning only reads. Nothing is deleted until you tick it and confirm.</p>
+      <div class="tools">
+        <button class="primary start" id="start" disabled>Start scan</button>
+        <button id="resume" hidden>View last scan results</button>
+      </div>
+    </div>
+    <div id="loading" hidden>
+      <div class="stagebar"><p id="stage" tabindex="-1">Scanning files</p><strong id="percent" aria-hidden="true"></strong></div>
+      <div class="progress" id="progress" role="progressbar" aria-label="Scan progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+      <p id="counts"></p>
+      <p id="current"></p>
+    </div>
+  </div>
+</div><button id="motion" class="night" aria-pressed="false">Animation: off</button></section>
+<div id="app" hidden>
+<header><div class="wrap">
+  <p class="brand">Storage Cleaner</p>
+  <p class="hint">Scanning only reads. Deleting always needs a tick and a confirmation.</p>
+  <button id="rescan" class="night" disabled>Scan again</button>
+  <button id="bin" class="night danger" disabled>Empty Recycle Bin</button>
+</div></header>
+<main class="wrap">
+  <section id="summary" aria-label="Disk summary"></section>
+  <button class="go back" id="back" hidden>Back to summary</button>
+  <div class="layout" id="layout" hidden>
+    <nav class="cats" aria-label="Categories">
+      <label class="navselect"><span class="field">Category</span><select id="jump"></select></label>
+      <div class="groups" id="groups"></div>
+    </nav>
+    <section class="paper notch" id="view" aria-labelledby="title"></section>
+  </div>
+</main>
+</div>
+<p class="sr" id="announce" role="status"></p>
+<footer class="tray paper" id="tray" hidden><div class="wrap">
+  <p id="picked" role="status"></p>
+  <button id="unpick">Clear selection</button>
+  <button class="go" id="review">Review before cleaning</button>
+</div></footer>
+<div id="toast" class="paper" role="alert"></div>
+<dialog id="dialog" class="paper notch" aria-labelledby="dialog-title"></dialog>
+<script>
+const token = location.hash.slice(1);
+const $ = id => document.getElementById(id);
+const selected = new Map();
+let report, tab = "cache", folderPath = "", result = null, busy = false;
+
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(Boolean));
+  return node;
+}
+function size(n) {
+  const units = ["B","KB","MB","GB","TB"]; let i = 0;
+  while (n >= 1024 && i < 4) { n /= 1024; i++; }
+  return n.toLocaleString("en-US", { maximumFractionDigits: i > 1 ? 2 : 0 }) + " " + units[i];
+}
+const sum = items => items.reduce((a, i) => a + i.size, 0);
+const count = n => n.toLocaleString("en-US");
+const plural = (n, word) => `${count(n)} ${word}${n === 1 ? "" : "s"}`;
+const baseName = p => p.split("\\").filter(Boolean).pop() || p;
+const parentName = p => p.slice(0, p.lastIndexOf("\\")) || p;
+
+async function api(path, body) {
+  let res;
+  try { res = await fetch(path, { method: body ? "POST" : "GET", headers: {"X-Token": token}, body: body ? JSON.stringify(body) : undefined }); }
+  catch { throw new Error("the program is not responding, make sure its window is still open"); }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "request failed");
+  return data;
+}
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").textContent = "", 8000);
+}
+function reveal(path) {
+  const button = el("button", { textContent: "Open location", ariaLabel: "Open location " + path });
+  button.onclick = () => api("/api/reveal", { path }).catch(() => toast("Could not open the location. It may have been moved or deleted: " + path));
+  return button;
+}
+const empty = text => el("p", { className: "muted", textContent: text });
+function bar(part, whole) {
+  const node = el("div", { className: "bar" });
+  node.style.width = (whole ? part / whole * 100 : 0) + "%";
+  return node;
+}
+function row({ pick, name, sub, bytes, max, extra }) {
+  return el("li", { className: pick ? "row" : "row plain" }, pick,
+    el("div", {}, el("div", { className: "name", textContent: name }), sub && el("div", { className: "sub", textContent: sub }),
+      max ? bar(bytes, max) : null, extra),
+    el("div", { className: "size", textContent: size(bytes) }));
+}
+function list(items, make, none) {
+  if (!items.length) return empty(none);
+  const max = Math.max(...items.map(i => i.size));
+  return el("ul", { className: "rows" }, ...items.map(i => make(i, max)));
+}
+function pickBox(item, label) {
+  const box = el("input", { type: "checkbox", checked: selected.has(item.id), ariaLabel: "Select " + label });
+  box.dataset.id = item.id;
+  box.onchange = () => { box.checked ? selected.set(item.id, item) : selected.delete(item.id); updateTray(); };
+  return el("label", { className: "pick" }, box);
+}
+function syncBoxes() {
+  document.querySelectorAll("input[data-id]").forEach(b => b.checked = selected.has(b.dataset.id));
+}
+function split() {
+  const items = [...selected.values()];
+  return { perm: items.filter(i => i.kind === "cache"), recycle: items.filter(i => i.kind !== "cache") };
+}
+function fullGroups() {
+  const dup = report?.sections.find(s => s.id === "dup");
+  const groups = Map.groupBy(dup ? dup.items : [], i => i.group);
+  return [...groups.values()].filter(g => g.every(i => selected.has(i.id))).length;
+}
+function updateTray() {
+  const { perm, recycle } = split();
+  $("tray").hidden = !selected.size || !$("boot").hidden;
+  $("tray").classList.toggle("permanent", perm.length > 0);
+  const parts = [perm.length && `${size(sum(perm))} deleted permanently`, recycle.length && `${size(sum(recycle))} to Recycle Bin`].filter(Boolean);
+  const full = fullGroups();
+  $("picked").replaceChildren(el("strong", { textContent: `${selected.size} selected. ` }), parts.join(", ") + ".",
+    full ? el("span", { className: "warn", textContent: ` ${plural(full, "duplicate group")} fully selected; keep at least one copy.` }) : "");
+}
+
+function header(title, tone, tag, text) {
+  const chip = el("span", { className: "tag", textContent: tag });
+  chip.style.setProperty("--tone", `var(--${tone})`);
+  return [el("h2", { id: "title", tabIndex: -1, textContent: title }), chip, el("p", { textContent: text })];
+}
+const SHORT = { installer: "Installers", archive: "Zip/rar archives", dev: "Project dependencies", big: "Large files", old: "Old downloads", dup: "Duplicates" };
+
+const views = {
+  cache() {
+    const all = el("button", { textContent: "Select all caches", disabled: !report.caches.length,
+      onclick: () => { report.caches.forEach(i => selected.set(i.id, i)); syncBoxes(); updateTray(); } });
+    return [...header("Cache and temporary files", "safe", "Safe: rebuilt automatically",
+      "Deleted permanently, not sent to the Recycle Bin. Files in use are skipped, so close the related apps first."),
+      el("div", { className: "tools" }, all),
+      list(report.caches, (i, max) => {
+        const node = row({ pick: pickBox(i, i.title), name: i.title, sub: `${i.note} ${plural(i.count, "file")}.`, bytes: i.size, max,
+          extra: el("details", {}, el("summary", { textContent: "Show locations" }), ...i.roots.map(r => el("div", {}, el("div", { className: "sub", textContent: r }), reveal(r)))) });
+        node.style.setProperty("--tone", "var(--safe)");
+        return node;
+      }, "No caches need cleaning.")];
+  },
+  section(id) {
+    const s = report.sections.find(x => x.id === id);
+    const max = Math.max(0, ...s.items.map(i => i.size));
+    const make = i => {
+      const node = row({ pick: pickBox(i, i.path), name: baseName(i.path),
+        sub: `${parentName(i.path)}  (modified ${new Date(i.mtime * 1000).toLocaleDateString("en-US", { dateStyle: "medium" })})`,
+        bytes: i.size, max, extra: reveal(i.path) });
+      node.style.setProperty("--tone", "var(--check)");
+      return node;
+    };
+    let body;
+    if (!s.items.length) body = empty("Nothing found in this category.");
+    else if (id === "dup") body = el("div", {}, ...[...Map.groupBy(s.items, i => i.group).values()].map((g, n) =>
+      el("div", { className: "group" }, el("h3", { textContent: `Group ${n + 1}: ${g.length} copies, ${size(g[0].size)} each` }),
+        el("ul", { className: "rows" }, ...g.map(make)))));
+    else body = el("ul", { className: "rows" }, ...s.items.map(make));
+    return [...header(SHORT[id] || s.title, "check", "Check first: goes to Recycle Bin",
+      s.note + " Space is freed only after the Recycle Bin is emptied."), body];
+  },
+  folders() {
+    const box = el("div", {}, empty("Loading folder..."));
+    loadFolder(box);
+    return [...header("Folder map", "action", "View only", "The bigger the box, the bigger its contents. Click a folder to open it."), box];
+  },
+  search() {
+    const out = el("div", { ariaLive: "polite" }, empty("Type at least 2 characters to search."));
+    const input = el("input", { type: "search", id: "query", placeholder: "Example: .iso or setup" });
+    let timer;
+    input.oninput = () => {
+      clearTimeout(timer);
+      const q = input.value.trim();
+      if (q.length < 2) return out.replaceChildren(empty("Type at least 2 characters to search."));
+      out.replaceChildren(empty("Searching..."));
+      timer = setTimeout(async () => {
+        try {
+          const rows = await api("/api/search?q=" + encodeURIComponent(q));
+          if (q !== input.value.trim()) return;
+          out.replaceChildren(list(rows, (r, max) => row({ name: baseName(r.path), sub: parentName(r.path), bytes: r.size, max, extra: reveal(r.path) }),
+            `No file names match "${q}".`));
+        } catch (e) { out.replaceChildren(el("p", { className: "warn", textContent: `Search failed: ${e.message}. Change the keyword to try again.` })); }
+      }, 300);
+    };
+    return [...header("Search files", "action", "View only", "Shows up to the 300 largest matches."),
+      el("label", { className: "field", htmlFor: "query", textContent: "File name" }), input, out];
+  },
+  types() {
+    return [...header("File types", "action", "View only", "The 30 extensions that use the most space."),
+      list(report.extensions, (e, max) => row({ name: e.ext, sub: plural(e.count, "file"), bytes: e.size, max }), "No file type data yet.")];
+  },
+  apps() {
+    return [...header("Installed apps", "action", "Uninstall through Windows",
+      "Open Settings > Apps > Installed apps. Sizes come from Windows records, so they may be inaccurate or missing."),
+      list(report.apps, (a, max) => row({ name: a.name, bytes: a.size, max }), "Windows has no size recorded for any app.")];
+  },
+  system() {
+    return [...header("Manual tips", "action", "Do these yourself", "This program does not delete these items. Follow the official steps."),
+      list(report.system, (n, max) => row({ name: n.title, sub: n.how, bytes: n.size, max }), "No extra tips.")];
+  },
+  result() {
+    const freed = result.reduce((a, r) => a + r.freed, 0), moved = result.reduce((a, r) => a + r.recycled, 0);
+    const failed = result.filter(r => !r.ok).length;
+    return [...header("Cleaning results", failed ? "danger" : "safe", failed ? `${failed} failed` : "Done",
+      `Deleted permanently: ${size(freed)}. Moved to Recycle Bin: ${size(moved)}. Press Scan again to see the latest state.`),
+      el("ul", { className: "rows" }, ...result.map(r => el("li", { className: "row plain" },
+        el("div", {}, el("div", { className: "name", textContent: r.name }), el("div", { className: r.ok ? "sub" : "warn", textContent: r.message })))))];
+  }
+};
+
+// Treemap: split in two by total size, cutting the longer side.
+function layout(items, x, y, w, h, out) {
+  if (items.length === 1) { out.push({ item: items[0], x, y, w, h }); return out; }
+  const total = sum(items);
+  let acc = 0, cut = 0;
+  while (cut < items.length - 1 && acc + items[cut].size / 2 < total / 2) acc += items[cut++].size;
+  if (!cut) acc = items[cut++].size;
+  const f = acc / total, wide = w * 2.4 > h; // coordinates in percent; the area is wide
+  layout(items.slice(0, cut), x, y, wide ? w * f : w, wide ? h : h * f, out);
+  return layout(items.slice(cut), wide ? x + w * f : x, wide ? y : y + h * f, wide ? w * (1 - f) : w, wide ? h : h * (1 - f), out);
+}
+async function loadFolder(box, focus) {
+  try {
+    const f = await api("/api/folder?path=" + encodeURIComponent(folderPath));
+    const open = p => { folderPath = p; box.replaceChildren(empty("Loading folder...")); loadFolder(box, true); };
+    const top = f.rows.filter(r => r.size > 0).slice(0, 14);
+    const rest = f.size - sum(top);
+    if (rest > f.size * 0.01) top.push({ name: "Other", size: rest });
+    top.sort((a, b) => b.size - a.size);
+    const map = el("div", { className: "treemap" });
+    if (top.length) for (const t of layout(top, 0, 0, 100, 100, [])) {
+      const text = `${t.item.name}, ${size(t.item.size)}`;
+      const tile = el(t.item.dir ? "button" : "div", { title: text },
+        ...(t.w > 9 && t.h > 12 ? [el("span", { className: "name", textContent: t.item.name }), el("span", { textContent: size(t.item.size) })] : []));
+      if (t.item.dir) { tile.ariaLabel = "Open folder " + text; tile.onclick = () => open(t.item.path); }
+      Object.assign(tile.style, { left: t.x + "%", top: t.y + "%", width: t.w + "%", height: t.h + "%" });
+      map.append(tile);
+    }
+    const up = el("button", { textContent: "Up one folder", disabled: !f.parent, onclick: () => open(f.parent) });
+    const where = el("h3", { tabIndex: -1, textContent: `${f.path}  (${size(f.size)})`, className: "name" });
+    box.replaceChildren(el("div", { className: "tools" }, up), where, top.length ? map : empty("This folder is empty."),
+      list(f.rows, (r, max) => row({ name: r.name, sub: r.dir ? `Folder, ${plural(r.count, "file")}` : "File", bytes: r.size, max,
+        extra: el("div", { className: "tools" }, r.dir && el("button", { textContent: "Open folder", ariaLabel: "Open folder " + r.name, onclick: () => open(r.path) }), reveal(r.path)) }), "Nothing inside."),
+      f.more ? empty(`${count(f.more)} smaller items are not shown.`) : "");
+    if (focus) where.focus();
+  } catch (e) {
+    box.replaceChildren(el("p", { className: "warn", textContent: "Could not load the folder: " + e.message }),
+      el("button", { textContent: "Load the top folder", onclick: () => { folderPath = ""; loadFolder(box, true); } }));
+  }
+}
+
+function navItems() {
+  const dup = items => sum(items) - sum([...Map.groupBy(items, i => i.group).values()].map(g => g[0]));
+  const checks = report.sections.map(s => [s.id, SHORT[s.id] || s.title, size(s.id === "dup" ? dup(s.items) : sum(s.items))]);
+  return [["Safe to clean", [["cache", "Cache and temp", size(sum(report.caches))]]],
+    ["Check first", checks],
+    ["Browse", [["folders", "Folder map"], ["search", "Search files"], ["types", "File types"], ["apps", "Apps"], ["system", "Manual tips"]]]];
+}
+function buildNav() {
+  $("groups").replaceChildren(...navItems().flatMap(([group, items]) => [el("h3", { textContent: group }),
+    ...items.map(([id, label, total]) => {
+      const b = el("button", { onclick: () => go(id) }, el("span", { textContent: label }), el("span", { textContent: total || "" }));
+      b.dataset.tab = id;
+      return b;
+    })]));
+  $("jump").replaceChildren(...navItems().map(([group, items]) => el("optgroup", { label: group },
+    ...items.map(([id, label, total]) => el("option", { value: id, textContent: total ? `${label} (${total})` : label })))));
+}
+// The navigation is not rebuilt, so keyboard focus stays where it is.
+function go(id) {
+  tab = id;
+  document.querySelectorAll("#groups button").forEach(b => b.dataset.tab === id ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  if (id !== "result") $("jump").value = id;
+  $("view").replaceChildren(...(views[id] ? views[id]() : views.section(id)));
+}
+$("jump").onchange = () => go($("jump").value);
+
+function showSummary() {
+  const r = report, safe = sum(r.caches);
+  const unique = new Map(r.sections.filter(s => s.id !== "dup").flatMap(s => s.items).map(i => [i.path, i]));
+  const check = sum([...unique.values()]);
+  const games = sum(r.system.filter(n => n.title.startsWith("Game: ")));
+  const parts = [["Safe to clean", safe, "safe"], ["To check", check, "check"], ["Games", games, "game"],
+    ["Other used", Math.max(r.used - safe - check - games, 0), "other"], ["Free", r.free, "free"]];
+  // Over the background art the colors must be bright, so the disk band has its own.
+  const bright = { safe: "var(--cyan)", check: "var(--amber)", game: "var(--game)", other: "var(--other)", free: "var(--free)" };
+  const map = el("div", { className: "map", ariaHidden: "true" }, ...parts.slice(0, 4).map(([, n, tone]) => {
+    const seg = el("i"); seg.style.width = n / r.total * 100 + "%"; seg.style.background = bright[tone]; return seg;
+  }));
+  const legend = el("ul", { className: "legend" }, ...parts.filter(p => p[1] > 0).map(([label, n, tone]) => {
+    const item = el("li", { textContent: `${label} ${size(n)}` }); item.style.setProperty("--tone", bright[tone]); return item;
+  }));
+  // Big number, small unit.
+  const figure = bytes => {
+    const [n, unit] = size(bytes).split(" ");
+    return el("span", { className: "num" }, n, el("small", { textContent: unit }));
+  };
+  const tile = (label, sub, target, cls, bytes) => el("button", { className: "tile " + cls, onclick: () => openList(target) },
+    el("span", {}, el("span", { className: "lab", textContent: label }), sub && el("span", { className: "sub", textContent: sub })),
+    bytes === undefined ? null : figure(bytes));
+  // The "Check first" tile opens the largest category.
+  const checks = r.sections.filter(s => s.id !== "dup");
+  const largest = [...checks].sort((a, b) => sum(b.items) - sum(a.items))[0];
+  const dupItems = r.sections.find(s => s.id === "dup")?.items || [];
+  const dupGroups = [...Map.groupBy(dupItems, i => i.group).values()];
+  const dupExtra = sum(dupItems) - sum(dupGroups.map(g => g[0]));
+  const checkNames = checks.filter(s => s.items.length).map(s => SHORT[s.id] || s.title).join(", ");
+  const selectAll = () => { r.caches.forEach(i => selected.set(i.id, i)); syncBoxes(); openList("cache"); };
+  const lead = el("div", { className: "lead-tile span6 notch" },
+    tile("Safe to clean", "Cache and temporary files, rebuilt automatically", "cache", "", safe),
+    el("div", { className: "side" },
+      el("button", { className: "open", onclick: () => openList("cache") }, "Open the list", el("small", { textContent: plural(r.caches.length, "location") })),
+      el("button", { className: "all", textContent: "Select all caches", disabled: !r.caches.length, onclick: selectAll })));
+  const deck = el("nav", { className: "deck", ariaLabel: "Categories" }, lead,
+    tile("Check first", (checkNames ? checkNames + ". " : "") + "Goes to the Recycle Bin.", largest.id, "span4 big", check),
+    tile("Duplicates", plural(dupGroups.length, "group"), "dup", "span2", dupExtra),
+    tile("Folder map", "Browse by size", "folders", "span2"),
+    tile("Search files", "By file name", "search", "span2"),
+    tile("File types", "Top 30 extensions", "types", "span2"),
+    tile("Games and manual tips", "Removed by you, not by this program", "system", "span3", games),
+    tile("Installed apps", "Uninstall through Windows", "apps", "span3"));
+  const used = Math.round(r.used / r.total * 100), arc = 2 * Math.PI * 70;
+  const gauge = el("div", { className: "gauge", role: "img", ariaLabel: `${used} percent of drive ${r.root} used` });
+  gauge.innerHTML = `<svg viewBox="0 0 160 160" width="100%" height="100%" aria-hidden="true">
+    <circle cx="80" cy="80" r="70" fill="rgb(9 14 18 / .7)" stroke="#3c5560" stroke-width="10"/>
+    <circle cx="80" cy="80" r="70" fill="none" stroke="#f3f4f2" stroke-width="10" stroke-dasharray="${arc * used / 100} ${arc}" transform="rotate(-90 80 80)"/>
+    <text x="80" y="88" text-anchor="middle" fill="#f3f4f2" font-family="Bahnschrift,sans-serif" font-weight="700" font-size="46">${used}</text>
+    <text x="80" y="114" text-anchor="middle" fill="#c2ced2" font-family="Bahnschrift,sans-serif" font-weight="600" font-size="15">% used</text></svg>`;
+  const info = el("section", { className: "info" },
+    el("div", { className: "gaugebox" }, gauge, el("div", {},
+      el("h1", { id: "heading", tabIndex: -1, className: r.root.length > 3 ? "drive long" : "drive", textContent: `Drive ${r.root}` }),
+      el("p", { className: "drivesub", textContent: `${size(r.free)} free of ${size(r.total)}` }))),
+    el("div", { className: "plate" },
+      el("p", { textContent: `${plural(r.files, "file")} scanned in ${count(r.seconds)} seconds.` }),
+      r.denied ? el("p", { className: "alert", textContent: `${plural(r.denied, "folder")} could not be read${r.admin ? "." : ". Run as Administrator for fuller results."}` }) : null),
+    el("div", {}, map, legend));
+  $("summary").replaceChildren(el("div", { className: "home" }, info, deck));
+}
+function waiting(on) { $("rescan").disabled = $("bin").disabled = on; }
+
+// Three screens: boot (title and loading), summary (drive overview), list.
+function screen(name) {
+  const boot = name === "boot";
+  $("boot").hidden = !boot;
+  $("app").hidden = boot;
+  $("app").classList.toggle("overview", name === "summary");
+  $("summary").hidden = name !== "summary";
+  $("layout").hidden = $("back").hidden = name !== "list";
+  const node = boot ? $("boot") : name === "summary" ? $("summary") : $("layout");
+  node.classList.remove("enter"); void node.offsetWidth; node.classList.add("enter");
+  updateTray();
+  scrollTo(0, 0);
+}
+function openSummary() { screen("summary"); $("heading").focus(); }
+function openList(id, remember = true) {
+  go(id); screen("list");
+  if (remember) history.pushState({ list: id }, "");
+  $("title").focus();
+}
+$("back").onclick = () => history.state?.list ? history.back() : openSummary();
+// The browser Back button goes from the list back to the summary.
+addEventListener("popstate", e => {
+  if (!report || !$("boot").hidden) return;
+  e.state?.list ? openList(e.state.list, false) : openSummary();
+});
+
+function loading(on) {
+  $("idle").hidden = on;
+  $("loading").hidden = !on;
+  $("boot").classList.toggle("scanning", on);
+  if (!on) $("percent").textContent = "";
+}
+function setMotion(on) {
+  document.documentElement.classList.toggle("motion", on);
+  $("motion").setAttribute("aria-pressed", on);
+  $("motion").textContent = on ? "Animation: on" : "Animation: off";
+}
+let saved = null;
+try { saved = localStorage.getItem("motion"); } catch {}
+setMotion(saved ? saved === "on" : !matchMedia("(prefers-reduced-motion: reduce)").matches);
+$("motion").onclick = () => {
+  const on = !document.documentElement.classList.contains("motion");
+  setMotion(on);
+  try { localStorage.setItem("motion", on ? "on" : "off"); } catch {}
+};
+function progress(s) {
+  // Percent comes from real data: bytes read against used space, then the duplicate check order.
+  const dup = s.phase.match(/(\d+)\/(\d+)/);
+  const value = Math.floor(dup ? 80 + 19 * dup[1] / dup[2] : s.phase.startsWith("scanning") ? Math.min(s.bytes / s.used, 1) * 75 : 78);
+  $("percent").textContent = value + "%";
+  $("progress").setAttribute("aria-valuenow", value);
+  $("progress").firstElementChild.style.width = value + "%";
+  const stage = dup ? "Looking for duplicate files" : s.phase.startsWith("scanning") ? "Scanning files" : "Sorting results";
+  if ($("stage").textContent !== stage || !$("announce").textContent) { $("stage").textContent = stage; $("announce").textContent = stage; }
+  $("counts").textContent = `${plural(s.files, "file")}, ${size(s.bytes)}` + (dup ? `. Duplicate check ${dup[1]} of ${dup[2]}.` : "");
+  $("current").textContent = dup ? "" : s.current;
+}
+function failure(text) {
+  loading(false); screen("boot"); report = null;
+  $("drive").replaceChildren(el("span", { className: "warn", textContent: text }));
+  $("start").disabled = false;
+  $("start").textContent = "Try again";
+  $("resume").hidden = true;
+}
+async function showResults() {
+  report = await api("/api/report");
+  showSummary(); buildNav(); go("cache"); waiting(false);
+}
+let timer;
+async function poll(fresh) {
+  clearTimeout(timer);
+  try {
+    const s = await api("/api/status");
+    if (s.error) return failure("Scan failed: " + s.error);
+    $("drive").textContent = `Drive ${s.root} has ${size(s.used)} used of ${size(s.total)}. ${size(s.free)} free.`;
+    if (s.started && !s.ready) {
+      if ($("loading").hidden) { loading(true); screen("boot"); $("stage").focus(); }
+      progress(s);
+      timer = setTimeout(() => poll(true), 600);
+      return;
+    }
+    $("start").disabled = false;
+    $("start").textContent = s.ready ? "Scan again" : "Start scan";
+    $("resume").hidden = !s.ready;
+    if (!s.ready) { loading(false); screen("boot"); return; }
+    await showResults();
+    if (fresh) {
+      loading(false); history.replaceState(null, ""); openSummary(); $("announce").textContent = "Scan finished.";
+    } else { loading(false); screen("boot"); }
+  } catch (e) {
+    failure(`Cannot connect: ${e.message}. Open the page with the full address printed by the program, including the part after #.`);
+  }
+}
+async function startScan() {
+  $("start").disabled = $("rescan").disabled = true;
+  try {
+    const s = await api("/api/status");
+    await api(s.ready ? "/api/rescan" : "/api/scan", {});
+  } catch (e) {
+    $("start").disabled = $("rescan").disabled = false;
+    return $("boot").hidden ? toast("Could not start the scan: " + e.message) : failure("Could not start the scan: " + e.message);
+  }
+  selected.clear(); folderPath = ""; report = null; $("announce").textContent = "";
+  poll(true);
+}
+$("start").onclick = startScan;
+$("resume").onclick = openSummary;
+
+// Confirmation dialog; Cancel gets focus first, and Escape cancels too.
+function ask(title, body, label, danger) {
+  const d = $("dialog");
+  const cancel = el("button", { textContent: "Cancel", autofocus: true, onclick: () => d.close("") });
+  const ok = el("button", { className: danger ? "solid-danger" : "primary", textContent: label, onclick: () => d.close("ok") });
+  d.replaceChildren(el("h2", { id: "dialog-title", textContent: title }), el("div", { className: "content" }, ...body), el("div", { className: "tools" }, cancel, ok));
+  d.returnValue = "";
+  d.classList.toggle("permanent", Boolean(danger));
+  d.showModal();
+  return new Promise(done => d.addEventListener("close", () => done(d.returnValue === "ok"), { once: true }));
+}
+$("unpick").onclick = () => { selected.clear(); syncBoxes(); updateTray(); };
+$("review").onclick = async () => {
+  if (busy) return;
+  const { perm, recycle } = split();
+  const block = (title, tone, items, label) => {
+    if (!items.length) return null;
+    const node = el("section", { className: "block" },
+      el("h3", {}, el("span", { textContent: `${title} (${plural(items.length, "item")})` }), el("span", { textContent: size(sum(items)) })),
+      el("ul", {}, ...items.map(i => el("li", {}, label(i), el("span", { className: "size", textContent: size(i.size) })))));
+    node.style.setProperty("--tone", `var(--${tone})`);
+    return node;
+  };
+  const full = fullGroups();
+  const ok = await ask("Review before cleaning", [
+    block("Deleted permanently", "danger", perm, i => el("span", { className: "name", textContent: i.title })),
+    block("Moved to Recycle Bin", "check", recycle, i => el("div", {},
+      el("div", { className: "name", textContent: baseName(i.path) }), el("div", { className: "sub", textContent: parentName(i.path) }))),
+    full ? el("p", { className: "warn", textContent: `${plural(full, "duplicate group")} fully selected. Fully selected groups will be skipped.` }) : null
+  ].filter(Boolean), perm.length ? "Clean now" : "Move to Recycle Bin", perm.length > 0);
+  if (!ok) return;
+  busy = true; waiting(true); $("review").disabled = $("unpick").disabled = true; $("review").textContent = "Cleaning...";
+  try {
+    result = await api("/api/clean", { ids: [...selected.keys()] });
+    selected.clear(); syncBoxes(); go("result"); screen("list"); $("title").focus();
+  } catch (e) { toast("Cleaning failed: " + e.message); }
+  busy = false; waiting(false); $("review").disabled = $("unpick").disabled = false; $("review").textContent = "Review before cleaning";
+};
+$("bin").onclick = async () => {
+  const ok = await ask("Empty the Recycle Bin?", [el("p", { textContent: "Everything in it, including items deleted outside this program, will be gone permanently and cannot be restored." })], "Delete its contents permanently", true);
+  if (!ok) return;
+  waiting(true); $("bin").textContent = "Emptying...";
+  try { const r = await api("/api/empty-bin", {}); toast(r.ok ? "The Recycle Bin is empty. Press Scan again to update the numbers." : "Could not empty the Recycle Bin."); }
+  catch (e) { toast("Could not empty the Recycle Bin: " + e.message); }
+  waiting(false); $("bin").textContent = "Empty Recycle Bin";
+};
+$("rescan").onclick = startScan;
+poll();
+</script>
+</body>
+</html>

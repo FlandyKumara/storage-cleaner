@@ -1,0 +1,254 @@
+"""Storage Cleaner: run `python main.py`, then choose what to clean yourself."""
+import argparse
+import ctypes
+import heapq
+import json
+import os
+import secrets
+import shutil
+import subprocess
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+import actions
+import rules
+import scanner
+
+
+class State:
+    def __init__(self, root):
+        self.root = root
+        self.lock = threading.Lock()
+        self.reset()
+
+    def reset(self):
+        self.ready = False
+        self.started = False
+        self.error = ""
+        self.phase = "scanning files"
+        self.scan = scanner.Scan(self.root)
+        self.report = {}
+        self.items = {}
+        self.groups = []
+
+    def start(self):
+        """Start the scan in the background. A second call while it runs does nothing."""
+        if not self.started:
+            self.started = True
+            threading.Thread(target=self.run, daemon=True).start()
+
+    def status(self):
+        usage = shutil.disk_usage(self.root)
+        return {"started": self.started, "ready": self.ready, "error": self.error, "phase": self.phase,
+                "files": self.scan.count, "bytes": self.scan.bytes, "current": self.scan.current,
+                "root": self.scan.root, "total": usage.total, "used": usage.used, "free": usage.free}
+
+    def run(self):
+        self.started = True
+        try:
+            scan = self.scan.run()
+            self.phase = "sorting"
+            caches = rules.cache_items(scan)
+            sections = rules.review_items(scan)
+            dupes = scanner.find_duplicates(rules.duplicate_candidates(scan),
+                                            lambda text: setattr(self, "phase", text))
+            dupes.sort(key=lambda g: -g[0] * (len(g[1]) - 1))
+            dup_items, self.groups = [], []
+            for g, (size, paths) in enumerate(dupes[:200]):
+                self.groups.append(paths)
+                for n, path in enumerate(paths):
+                    dup_items.append({"id": f"dup:{g}:{n}", "kind": "file", "path": path, "size": size,
+                                      "mtime": os.path.getmtime(path), "group": g})
+            sections.append({"id": "dup", "title": "Duplicate files (identical content)",
+                             "note": "Files in a group are exactly the same. Keep at least one copy in each group.",
+                             "items": dup_items})
+            self.items = {i["id"]: i for i in caches + [i for s in sections for i in s["items"]]}
+            usage = shutil.disk_usage(scan.root)
+            self.report = {
+                "root": scan.root, "total": usage.total, "used": usage.used, "free": usage.free,
+                "scanned": scan.bytes, "files": scan.count, "folders": len(scan.folders),
+                "denied": len(scan.denied), "seconds": round(scan.seconds, 1),
+                "admin": bool(ctypes.windll.shell32.IsUserAnAdmin()),
+                "caches": caches, "sections": sections,
+                "system": rules.system_notes(scan), "apps": rules.installed_apps(),
+                "extensions": extensions(scan),
+            }
+            self.ready = True
+        except Exception as error:  # shown on the page instead of vanishing in the thread
+            self.error = repr(error)
+            raise
+
+    def folder(self, path):
+        scan = self.scan
+        path = path or scan.root
+        if path not in scan.folders:
+            return None
+        rows = [{"name": os.path.basename(c), "path": c, "size": scan.folders[c][0],
+                 "count": scan.folders[c][1], "dir": True} for c in scan.children.get(path, [])]
+        rows += [{"name": n, "path": os.path.join(f, n), "size": s, "dir": False}
+                 for f, n, s, *_ in scan.contents.get(path, [])]
+        rows.sort(key=lambda r: -r["size"])
+        parent = None if path == scan.root else os.path.dirname(path)
+        return {"path": path, "parent": parent, "size": scan.folders[path][0], "rows": rows[:500],
+                "more": max(len(rows) - 500, 0)}
+
+    def search(self, text):
+        text = text.lower().strip()
+        if len(text) < 2:
+            return []
+        hits = (f for f in self.scan.files if text in f[1].lower())
+        return [{"path": os.path.join(f[0], f[1]), "size": f[2]}
+                for f in heapq.nlargest(300, hits, key=lambda f: f[2])]
+
+
+def extensions(scan):
+    totals = {}
+    for _, name, size, *_ in scan.files:
+        entry = totals.setdefault(os.path.splitext(name)[1].lower() or "(no extension)", [0, 0])
+        entry[0] += size
+        entry[1] += 1
+    top = sorted(totals.items(), key=lambda e: -e[1][0])[:30]
+    return [{"ext": e, "size": s, "count": c} for e, (s, c) in top]
+
+
+def make_handler(state, token):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def send(self, body, code=200, kind="application/json"):
+            data = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", kind + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def allowed(self, need_token=True):
+            # The Host check stops other websites from reaching this local server (DNS rebinding).
+            port = self.server.server_address[1]
+            if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+                return False
+            return not need_token or secrets.compare_digest(self.headers.get("X-Token", ""), token)
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            query = parse_qs(url.query)
+            if url.path == "/":
+                if not self.allowed(False):
+                    return self.send({"error": "access denied"}, 403)
+                with open(os.path.join(rules.APP_DIR, "ui.html"), "rb") as f:
+                    return self.send(f.read(), kind="text/html")
+            if not self.allowed():
+                return self.send({"error": "access denied"}, 403)
+            if url.path == "/api/status":
+                return self.send(state.status())
+            if not state.ready:
+                return self.send({"error": "the scan is not finished"}, 409)
+            if url.path == "/api/report":
+                return self.send(state.report)
+            if url.path == "/api/folder":
+                found = state.folder(query.get("path", [""])[0])
+                return self.send(found or {"error": "not found"}, 200 if found else 404)
+            if url.path == "/api/search":
+                return self.send(state.search(query.get("q", [""])[0]))
+            self.send({"error": "not found"}, 404)
+
+        def do_POST(self):
+            if not self.allowed():
+                return self.send({"error": "access denied"}, 403)
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length) or b"{}")
+            if self.path == "/api/reveal":
+                path = body.get("path", "")
+                # Only paths that really are in the scan result.
+                if state.ready and (path in state.scan.folders or os.path.dirname(path) in state.scan.folders) \
+                        and os.path.exists(path) and '"' not in path:
+                    subprocess.Popen(f'explorer /select,"{path}"')
+                    return self.send({"ok": True})
+                return self.send({"ok": False}, 404)
+            if self.path == "/api/scan":
+                with state.lock:
+                    if state.error:
+                        state.reset()  # allow another try after a failure
+                    state.start()
+                return self.send({"ok": True})
+            if not state.ready or not state.lock.acquire(blocking=False):
+                return self.send({"error": "busy, try again"}, 409)
+            try:
+                if self.path == "/api/clean":
+                    return self.send(actions.clean(body.get("ids", []), state.items, state.groups))
+                if self.path == "/api/empty-bin":
+                    return self.send({"ok": actions.empty_recycle_bin()})
+                if self.path == "/api/rescan":
+                    state.reset()
+                    state.start()
+                    return self.send({"ok": True})
+                self.send({"error": "not found"}, 404)
+            finally:
+                state.lock.release()
+
+    return Handler
+
+
+def gb(n):
+    return f"{n / 1024 ** 3:,.2f} GB"
+
+
+def print_report(state):
+    r = state.report
+    print(f"{r['root']}  total {gb(r['total'])} | used {gb(r['used'])} | free {gb(r['free'])}")
+    print(f"scanned {r['files']:,} files ({gb(r['scanned'])}) in {r['seconds']} seconds; "
+          f"{r['denied']} folders could not be read; admin={r['admin']}")
+    print("\n== Top folders ==")
+    for row in state.folder("")["rows"][:15]:
+        print(f"  {gb(row['size']):>12}  {row['path']}")
+    print("\n== Cache / temporary ==")
+    for item in r["caches"]:
+        print(f"  {gb(item['size']):>12}  {item['title']}")
+    print(f"  TOTAL {gb(sum(i['size'] for i in r['caches']))}")
+    for section in r["sections"]:
+        items = section["items"]
+        total = sum(i["size"] for i in items)
+        if section["id"] == "dup":
+            total -= sum({i["group"]: i["size"] for i in items}.values())
+        print(f"\n== {section['title']}: {len(items)} item, {gb(total)} ==")
+        for item in items[:12]:
+            print(f"  {gb(item['size']):>12}  {item['path']}")
+    print("\n== System ==")
+    for note in r["system"]:
+        print(f"  {gb(note['size']):>12}  {note['title']}")
+    print("\n== Largest apps ==")
+    for app in r["apps"][:20]:
+        print(f"  {gb(app['size']):>12}  {app['name']}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Scan and clean up laptop storage.")
+    parser.add_argument("--root", default=rules.DRIVE, help="drive or folder to scan")
+    parser.add_argument("--report", action="store_true", help="print a summary only, without the web page")
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    state = State(args.root)
+    if args.report:
+        state.run()
+        print_report(state)
+        return
+    token = secrets.token_urlsafe(24)
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(state, token))
+    url = f"http://127.0.0.1:{server.server_address[1]}/#{token}"
+    print("Open:", url, "\nPress Ctrl+C to stop.", flush=True)
+    if not args.no_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
