@@ -15,6 +15,8 @@ from urllib.parse import parse_qs, urlparse
 import actions
 import rules
 import scanner
+import settings
+from version import __version__
 
 
 class State:
@@ -43,7 +45,8 @@ class State:
         usage = shutil.disk_usage(self.root)
         return {"started": self.started, "ready": self.ready, "error": self.error, "phase": self.phase,
                 "files": self.scan.count, "bytes": self.scan.bytes, "current": self.scan.current,
-                "root": self.scan.root, "total": usage.total, "used": usage.used, "free": usage.free}
+                "root": self.scan.root, "total": usage.total, "used": usage.used, "free": usage.free,
+                "version": __version__}
 
     def run(self):
         self.started = True
@@ -146,6 +149,11 @@ def make_handler(state, token):
                 return self.send({"error": "access denied"}, 403)
             if url.path == "/api/status":
                 return self.send(state.status())
+            if url.path == "/api/background/view":
+                return self.send(settings.load_view())
+            if url.path == "/api/background":
+                found = settings.load_background()
+                return self.send(found[0], kind=found[1]) if found else self.send(b"", 204)
             if not state.ready:
                 return self.send({"error": "the scan is not finished"}, 409)
             if url.path == "/api/report":
@@ -161,7 +169,18 @@ def make_handler(state, token):
             if not self.allowed():
                 return self.send({"error": "access denied"}, 403)
             length = int(self.headers.get("Content-Length") or 0)
+            if self.path == "/api/background":
+                if length > settings.MAX_BACKGROUND:
+                    return self.send({"error": "The picture is larger than 25 MB."}, 413)
+                error = settings.save_background(self.rfile.read(length))
+                return self.send({"error": error}, 400) if error else self.send({"ok": True})
+            if self.path == "/api/background/reset":
+                settings.clear_background()
+                return self.send({"ok": True})
             body = json.loads(self.rfile.read(length) or b"{}")
+            if self.path == "/api/background/view":
+                settings.save_view(body)
+                return self.send(settings.load_view())
             if self.path == "/api/reveal":
                 path = body.get("path", "")
                 # Only paths that really are in the scan result.
@@ -226,12 +245,33 @@ def print_report(state):
         print(f"  {gb(app['size']):>12}  {app['name']}")
 
 
+def serve_forever(server):
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+def open_window(server, url):
+    """Show the page in its own app window. Returns False if no window could be made."""
+    try:
+        import webview
+    except ImportError:
+        return False
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    webview.create_window(f"Storage Cleaner {__version__}", url, width=1280, height=820, min_size=(960, 640))
+    webview.start()
+    server.shutdown()
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description="Scan and clean up laptop storage.")
     parser.add_argument("--root", default=rules.DRIVE, help="drive or folder to scan")
     parser.add_argument("--report", action="store_true", help="print a summary only, without the web page")
     parser.add_argument("--port", type=int, default=0)
-    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--no-browser", action="store_true", help="start the server without opening anything")
+    parser.add_argument("--browser", action="store_true", help="open in the default browser instead of the app window")
     args = parser.parse_args()
     state = State(args.root)
     if args.report:
@@ -241,13 +281,12 @@ def main():
     token = secrets.token_urlsafe(24)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(state, token))
     url = f"http://127.0.0.1:{server.server_address[1]}/#{token}"
-    print("Open:", url, "\nPress Ctrl+C to stop.", flush=True)
-    if not args.no_browser:
+    print("Open:", url, flush=True)
+    if args.no_browser:
+        serve_forever(server)
+    elif args.browser or not open_window(server, url):
         webbrowser.open(url)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
+        serve_forever(server)
 
 
 if __name__ == "__main__":

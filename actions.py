@@ -3,13 +3,18 @@ import ctypes
 import datetime
 import os
 import stat
+import sys
 import time
 from ctypes import wintypes
 
 import rules
 from scanner import is_link, long_path
 
-LOG_DIR = os.path.join(rules.APP_DIR, "logs")
+if getattr(sys, "frozen", False):
+    # The bundle unpacks to a temp folder, so keep logs somewhere permanent.
+    LOG_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "StorageCleaner", "logs")
+else:
+    LOG_DIR = os.path.join(rules.APP_DIR, "logs")
 
 
 def log(line):

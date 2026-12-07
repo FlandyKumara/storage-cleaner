@@ -1,4 +1,5 @@
 """Safety tests. They only work inside a temporary folder they create themselves.  python -m unittest discover tests"""
+import json
 import os
 import subprocess
 import sys
@@ -15,6 +16,7 @@ import actions  # noqa: E402
 import main  # noqa: E402
 import rules  # noqa: E402
 import scanner  # noqa: E402
+import settings  # noqa: E402
 
 
 def write(path, data=b"x", age_hours=0):
@@ -33,6 +35,9 @@ class Safety(unittest.TestCase):
         logs = mock.patch.object(actions, "LOG_DIR", os.path.join(self.dir, "logs"))
         logs.start()
         self.addCleanup(logs.stop)
+        prefs = mock.patch.object(settings, "SETTINGS_DIR", os.path.join(self.dir, "settings"))
+        prefs.start()
+        self.addCleanup(prefs.stop)
 
     def path(self, *parts):
         return os.path.join(self.dir, *parts)
@@ -137,6 +142,36 @@ class Safety(unittest.TestCase):
                 break
             time.sleep(0.05)
         self.assertTrue(state.ready)
+
+    def test_background_only_takes_pictures_and_resets_its_own_copy(self):
+        server = main.ThreadingHTTPServer(("127.0.0.1", 0), main.make_handler(main.State(self.dir), "secret"))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_address[1]}/api/background"
+
+        def call(path="", data=None, token="secret"):
+            request = urllib.request.Request(base + path, data=data, headers={"X-Token": token} if token else {})
+            try:
+                with urllib.request.urlopen(request) as res:
+                    return res.status, res.read()
+            except urllib.error.HTTPError as error:
+                return error.code, b""
+
+        png = b"\x89PNG\r\n\x1a\n" + bytes(64)
+        neighbour = self.path("settings", "keep.txt")
+        write(neighbour)
+        self.assertEqual(call(data=png, token="")[0], 403)
+        self.assertEqual(call(data=b"MZ not a picture")[0], 400)
+        self.assertEqual(call()[0], 204)
+        self.assertEqual(call(data=png)[0], 200)
+        self.assertEqual(call(), (200, png))
+        status, body = call("/view", data=b'{"x": 250, "y": -5, "zoom": "big"}')
+        self.assertEqual((status, json.loads(body)), (200, {"x": 100, "y": 0, "zoom": 1}))  # clamped, bad value ignored
+        self.assertEqual(call("/reset", data=b"{}")[0], 200)
+        self.assertEqual(json.loads(call("/view")[1]), settings.DEFAULT_VIEW)
+        self.assertEqual(call()[0], 204)
+        self.assertTrue(os.path.exists(neighbour))  # reset removes only the stored picture
 
 
 if __name__ == "__main__":

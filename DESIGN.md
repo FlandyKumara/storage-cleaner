@@ -20,4 +20,5 @@ The home screen of a popular mobile game: a full-bleed scene behind, mixed-size 
 - Cyan marks only the main action (Start scan, Open the list, Review before cleaning). Yellow means "check first", red means permanent deletion, and orange appears only in the disk band for games.
 - Big numbers with small units, set in Bahnschrift (ships with Windows): size is the main information. Body text stays Segoe UI so paths are easy to read.
 - The red diagonal warning stripe appears only when something will be deleted permanently.
-- Motion: a striped bar while scanning, and tiles sliding in from the right when the summary appears. It follows the Windows animation setting, and the Animation button can override it.
+- Motion: a striped bar while scanning, and tiles sliding in from the right when the summary appears. Animation is always on (the owner's choice), so there is no Animation button.
+- Custom background: the user can swap the art for any picture on their PC. The same scrim sits on top, so text contrast holds whatever the picture is. The picture is stored by the program in `%LOCALAPPDATA%\StorageCleaner`, because the page gets a new port (and so empty browser storage) every run.

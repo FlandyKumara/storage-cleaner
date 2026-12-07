@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="motion">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,6 +21,9 @@
 body { margin:0; background:#0d151a; color:var(--on-night); font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
 #art { position:fixed; inset:0; z-index:-1; overflow:hidden; background:#16222b; }
 #art svg { width:100%; height:100%; display:block; }
+/* A picture the user chose replaces the drawn art; the scrim stays on top so text keeps its contrast. */
+#art img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+#art.custom svg { display:none; }
 /* The scrim keeps text readable over the art; how dark it gets depends on how much text sits on top. */
 #art .scrim { position:absolute; inset:0; background:rgb(9 14 18 / .74); }
 body:has(#boot:not([hidden])) #art .scrim { background:linear-gradient(90deg, rgb(9 14 18 / .88) 0%, rgb(9 14 18 / .6) 48%, rgb(9 14 18 / .15) 80%); }
@@ -195,10 +198,38 @@ dialog .tools button:last-child { padding-right:36px; clip-path:polygon(0 0,100%
 .progress i { display:block; height:100%; width:0; background:var(--cyan-deep); }
 #counts { margin:0 0 4px; font-variant-numeric:tabular-nums; }
 #current { min-height:2.8em; margin:0; overflow-wrap:anywhere; font-size:13px; color:var(--muted); }
-#motion { position:absolute; right:24px; bottom:24px; z-index:2; font-size:14px; }
+.corner { position:absolute; right:24px; bottom:24px; z-index:2; display:flex; gap:8px; }
+.corner button { font-size:14px; }
+.version { position:absolute; left:clamp(16px,4vw,48px); bottom:24px; margin:0; font-size:13px; color:var(--on-night-muted); font-variant-numeric:tabular-nums; }
+header .brand small { margin-left:8px; font:400 13px/1 "Segoe UI",system-ui,sans-serif; color:var(--on-night-muted); }
+/* Background dialog: a preview of the current picture with the scrim it will get. */
+#bg-dialog { width:min(680px,calc(100vw - 32px)); }
+.preview { position:relative; aspect-ratio:16/9; margin:0 auto; background:#16222b; overflow:hidden; border:1px solid var(--edge); touch-action:none; user-select:none; }
+.preview.movable { cursor:grab; }
+.preview.movable:active { cursor:grabbing; }
+.preview:focus-visible { outline:3px solid var(--cyan-deep); outline-offset:2px; }
+.preview img { width:100%; height:100%; object-fit:cover; display:block; pointer-events:none; }
+.adjust { display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:8px 12px; margin-top:12px; }
+.adjust .field { margin:0; }
+.adjust input { width:100%; accent-color:var(--cyan-deep); min-height:44px; }
+.adjust output { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+.adjust p { grid-column:1 / -1; margin:0; }
+.preview::after { content:""; position:absolute; inset:0; background:rgb(9 14 18 / .45); }
+.preview span { position:absolute; left:16px; bottom:12px; z-index:1; color:var(--on-night); font:700 22px/1 var(--display); }
+#bg-dialog .content p { font-size:15px; }
+#bg-error:empty { display:none; }
+/* Folder map: a back arrow sits in front of the current path, like a file manager. */
+.crumb { display:flex; align-items:center; gap:12px; margin:16px 0 12px; }
+.crumb h3 { margin:0; min-width:0; overflow-wrap:anywhere; }
+button.up { flex:none; width:48px; height:48px; padding:0; display:grid; place-items:center; background:var(--ink); border-color:var(--ink); color:var(--paper); clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%); }
+button.up:hover:not(:disabled) { background:var(--cyan-deep); border-color:var(--cyan-deep); }
+button.up:disabled { background:var(--paper2); border-color:var(--line); color:var(--muted); }
+button.up:focus-visible { outline:3px solid var(--cyan); outline-offset:-6px; }
+#bg-dialog .tools { flex-wrap:wrap; }
+#bg-dialog .tools button { min-width:0; font-size:17px; }
 @media (min-width:1100px) { .slab { transform:perspective(1600px) rotateY(9deg) rotateZ(-1deg); transform-origin:left center; } }
 
-/* .motion follows the Windows setting unless changed with the Animation button. */
+/* Animation is always on (the owner's choice); the .motion class stays so it can be turned off in one place. */
 .motion .progress i { transition:width .6s linear; }
 .motion .scanning .progress i { background:repeating-linear-gradient(135deg,var(--cyan-deep) 0 14px,#9fe3f2 14px 20px); animation:flow 1s linear infinite; }
 .motion .enter { animation:enter .35s ease-out; }
@@ -242,6 +273,7 @@ body:has(#tray:not([hidden])) #app.overview main { padding-bottom:140px; }
   .big .num { font-size:40px; }
   dialog h2, .content, dialog .tools { padding-left:16px; padding-right:16px; }
   dialog .tools button { flex:1; min-width:0; font-size:17px; }
+  .version { bottom:76px; }
   .block h3 span:last-child { font-size:26px; }
   .tray p { flex-basis:100%; }
   .tray button { flex:1; padding-left:8px; padding-right:8px; font-size:14px; }
@@ -278,6 +310,7 @@ body:has(#tray:not([hidden])) #app.overview main { padding-bottom:140px; }
 <rect x="0" y="810" width="1600" height="190" fill="#0d151a"/>
 <g stroke="#6f8d97" stroke-opacity=".35" stroke-width="2"><path d="M0 840 L1600 840"/><path d="M120 1000 L420 840 M520 1000 L700 840 M920 1000 L980 840 M1320 1000 L1260 840"/></g>
 </svg>
+<img id="custom-art" alt="" hidden>
 <div class="scrim"></div>
 </div>
 <section class="boot" id="boot" aria-labelledby="boot-title"><div class="wrap">
@@ -298,11 +331,13 @@ body:has(#tray:not([hidden])) #app.overview main { padding-bottom:140px; }
       <p id="current"></p>
     </div>
   </div>
-</div><button id="motion" class="night" aria-pressed="false">Animation: off</button></section>
+</div><p class="version" id="boot-version"></p>
+<div class="corner"><button id="bg-open" class="night">Change background</button></div></section>
 <div id="app" hidden>
 <header><div class="wrap">
-  <p class="brand">Storage Cleaner</p>
+  <p class="brand">Storage Cleaner<small id="head-version"></small></p>
   <p class="hint">Scanning only reads. Deleting always needs a tick and a confirmation.</p>
+  <button id="bg-open2" class="night">Change background</button>
   <button id="rescan" class="night" disabled>Scan again</button>
   <button id="bin" class="night danger" disabled>Empty Recycle Bin</button>
 </div></header>
@@ -326,6 +361,27 @@ body:has(#tray:not([hidden])) #app.overview main { padding-bottom:140px; }
 </div></footer>
 <div id="toast" class="paper" role="alert"></div>
 <dialog id="dialog" class="paper notch" aria-labelledby="dialog-title"></dialog>
+<dialog id="bg-dialog" class="paper notch" aria-labelledby="bg-title">
+  <h2 id="bg-title">Change background</h2>
+  <div class="content">
+    <div class="preview" id="bg-frame" aria-label="Background position. Drag, or use the arrow keys, to move the picture."><img id="bg-preview" alt="" draggable="false"><span>Storage Cleaner</span></div>
+    <div class="adjust" id="bg-adjust" hidden>
+      <label for="bg-zoom" class="field">Zoom</label>
+      <input type="range" id="bg-zoom" min="100" max="400" step="5" value="100">
+      <output id="bg-zoom-out" for="bg-zoom">100%</output>
+      <button id="bg-center">Center</button>
+      <p class="muted">Drag the picture to choose which part shows. The box has the same shape as this window.</p>
+    </div>
+    <p class="muted">Any PNG, JPG, GIF, WebP or BMP on this PC, up to 25 MB. The program keeps its own copy, so the original can be moved or deleted later.</p>
+    <p class="warn" id="bg-error" role="alert"></p>
+    <input type="file" id="bg-file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
+  </div>
+  <div class="tools">
+    <button id="bg-close">Close</button>
+    <button id="bg-reset">Use default art</button>
+    <button class="primary" id="bg-pick">Choose picture</button>
+  </div>
+</dialog>
 <script>
 const token = location.hash.slice(1);
 const $ = id => document.getElementById(id);
@@ -529,9 +585,10 @@ async function loadFolder(box, focus) {
       Object.assign(tile.style, { left: t.x + "%", top: t.y + "%", width: t.w + "%", height: t.h + "%" });
       map.append(tile);
     }
-    const up = el("button", { textContent: "Up one folder", disabled: !f.parent, onclick: () => open(f.parent) });
+    const up = el("button", { className: "up", ariaLabel: "Up one folder", title: "Up one folder", disabled: !f.parent, onclick: () => open(f.parent) });
+    up.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg>';
     const where = el("h3", { tabIndex: -1, textContent: `${f.path}  (${size(f.size)})`, className: "name" });
-    box.replaceChildren(el("div", { className: "tools" }, up), where, top.length ? map : empty("This folder is empty."),
+    box.replaceChildren(el("div", { className: "crumb" }, up, where), top.length ? map : empty("This folder is empty."),
       list(f.rows, (r, max) => row({ name: r.name, sub: r.dir ? `Folder, ${plural(r.count, "file")}` : "File", bytes: r.size, max,
         extra: el("div", { className: "tools" }, r.dir && el("button", { textContent: "Open folder", ariaLabel: "Open folder " + r.name, onclick: () => open(r.path) }), reveal(r.path)) }), "Nothing inside."),
       f.more ? empty(`${count(f.more)} smaller items are not shown.`) : "");
@@ -663,19 +720,6 @@ function loading(on) {
   $("boot").classList.toggle("scanning", on);
   if (!on) $("percent").textContent = "";
 }
-function setMotion(on) {
-  document.documentElement.classList.toggle("motion", on);
-  $("motion").setAttribute("aria-pressed", on);
-  $("motion").textContent = on ? "Animation: on" : "Animation: off";
-}
-let saved = null;
-try { saved = localStorage.getItem("motion"); } catch {}
-setMotion(saved ? saved === "on" : !matchMedia("(prefers-reduced-motion: reduce)").matches);
-$("motion").onclick = () => {
-  const on = !document.documentElement.classList.contains("motion");
-  setMotion(on);
-  try { localStorage.setItem("motion", on ? "on" : "off"); } catch {}
-};
 function progress(s) {
   // Percent comes from real data: bytes read against used space, then the duplicate check order.
   const dup = s.phase.match(/(\d+)\/(\d+)/);
@@ -705,6 +749,7 @@ async function poll(fresh) {
   try {
     const s = await api("/api/status");
     if (s.error) return failure("Scan failed: " + s.error);
+    $("boot-version").textContent = $("head-version").textContent = "v" + s.version;
     $("drive").textContent = `Drive ${s.root} has ${size(s.used)} used of ${size(s.total)}. ${size(s.free)} free.`;
     if (s.started && !s.ready) {
       if ($("loading").hidden) { loading(true); screen("boot"); $("stage").focus(); }
@@ -737,6 +782,105 @@ async function startScan() {
   poll(true);
 }
 $("start").onclick = startScan;
+
+// Background picture. The server keeps it in the settings folder; the page only shows it.
+let artUrl = "";
+async function loadArt() {
+  let blob = null;
+  try {
+    const res = await fetch("/api/background", { headers: {"X-Token": token} });
+    if (res.status === 200) blob = await res.blob();
+  } catch {}
+  if (artUrl) URL.revokeObjectURL(artUrl);
+  artUrl = blob ? URL.createObjectURL(blob) : "";
+  $("custom-art").hidden = !artUrl;
+  $("custom-art").src = artUrl;
+  $("art").classList.toggle("custom", Boolean(artUrl));
+  $("bg-preview").src = artUrl || "data:image/svg+xml," + encodeURIComponent($("art").querySelector("svg").outerHTML);
+  $("bg-reset").disabled = !artUrl;
+  $("bg-adjust").hidden = !artUrl;
+  $("bg-frame").classList.toggle("movable", Boolean(artUrl));
+  $("bg-frame").tabIndex = artUrl ? 0 : -1;
+  view = { x: 50, y: 50, zoom: 1 };
+  if (artUrl) try { view = await api("/api/background/view"); } catch {}
+  showView();
+}
+
+// Position and zoom: x/y is the point of the picture kept in view, zoom scales around that point.
+let view = { x: 50, y: 50, zoom: 1 }, saveTimer;
+function showView() {
+  for (const img of [$("custom-art"), $("bg-preview")]) {
+    img.style.objectPosition = `${view.x}% ${view.y}%`;
+    img.style.transformOrigin = `${view.x}% ${view.y}%`;
+    img.style.transform = artUrl && view.zoom !== 1 ? `scale(${view.zoom})` : "";
+  }
+  $("bg-zoom").value = Math.round(view.zoom * 100);
+  $("bg-zoom-out").textContent = Math.round(view.zoom * 100) + "%";
+}
+function saveView(delay = 0) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => api("/api/background/view", view).catch(e => $("bg-error").textContent = "Could not save the position: " + e.message), delay);
+}
+const clamp = (n, low, high) => Math.min(Math.max(n, low), high);
+function moveView(dx, dy) {
+  view.x = clamp(view.x + dx, 0, 100);
+  view.y = clamp(view.y + dy, 0, 100);
+  showView();
+}
+let drag = null;
+$("bg-frame").onpointerdown = e => {
+  if (!artUrl) return;
+  drag = { x: e.clientX, y: e.clientY, w: $("bg-frame").clientWidth, h: $("bg-frame").clientHeight };
+  $("bg-frame").setPointerCapture(e.pointerId);
+};
+$("bg-frame").onpointermove = e => {
+  if (!drag) return;
+  // Dragging right brings more of the left side into view, so x goes down.
+  moveView(-(e.clientX - drag.x) / drag.w * 100 / view.zoom, -(e.clientY - drag.y) / drag.h * 100 / view.zoom);
+  drag.x = e.clientX; drag.y = e.clientY;
+};
+$("bg-frame").onpointerup = $("bg-frame").onpointercancel = () => { if (drag) { drag = null; saveView(); } };
+$("bg-frame").onkeydown = e => {
+  const step = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[e.key];
+  if (!artUrl || !step) return;
+  e.preventDefault();
+  moveView(...step);
+  saveView(400);
+};
+$("bg-zoom").oninput = () => { view.zoom = $("bg-zoom").value / 100; showView(); };
+$("bg-zoom").onchange = () => saveView();
+$("bg-center").onclick = () => { view = { x: 50, y: 50, zoom: 1 }; showView(); saveView(); };
+function fitPreview() {
+  // Same shape as the window, and never taller than 38% of it so the buttons stay on screen.
+  $("bg-frame").style.aspectRatio = `${innerWidth} / ${innerHeight}`;
+  $("bg-frame").style.width = `min(100%, ${Math.round(innerWidth * 0.38)}px)`;
+}
+addEventListener("resize", fitPreview);
+function openBackground() { $("bg-error").textContent = ""; fitPreview(); $("bg-dialog").showModal(); }
+$("bg-open").onclick = $("bg-open2").onclick = openBackground;
+$("bg-close").onclick = () => $("bg-dialog").close();
+$("bg-pick").onclick = () => $("bg-file").click();
+$("bg-file").onchange = async () => {
+  const file = $("bg-file").files[0];
+  $("bg-file").value = "";
+  if (!file) return;
+  if (file.size > 25 * 1024 * 1024) return $("bg-error").textContent = "That picture is larger than 25 MB. Pick a smaller one.";
+  $("bg-error").textContent = "";
+  $("bg-pick").disabled = true; $("bg-pick").textContent = "Saving...";
+  try {
+    const res = await fetch("/api/background", { method: "POST", headers: {"X-Token": token}, body: file });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "request failed");
+    await loadArt();
+    $("announce").textContent = "Background changed.";
+  } catch (e) { $("bg-error").textContent = "Could not use that picture: " + e.message; }
+  $("bg-pick").disabled = false; $("bg-pick").textContent = "Choose picture";
+};
+$("bg-reset").onclick = async () => {
+  try { await api("/api/background/reset", {}); await loadArt(); $("announce").textContent = "Default background restored."; }
+  catch (e) { $("bg-error").textContent = "Could not reset the background: " + e.message; }
+};
+loadArt();
 $("resume").onclick = openSummary;
 
 // Confirmation dialog; Cancel gets focus first, and Escape cancels too.
