@@ -114,10 +114,10 @@ def match_folders(scan, pattern):
 def files_below(scan, root, keep=frozenset()):
     """All files under root, except those under a first-level entry named `keep`."""
     stack = [c for c in scan.children.get(root, []) if os.path.basename(c).lower() not in keep]
-    yield from (f for f in scan.contents.get(root, []) if f[1].lower() not in keep)
+    yield from (f for f in scan.files_in(root) if f[1].lower() not in keep)
     while stack:
         folder = stack.pop()
-        yield from scan.contents.get(folder, [])
+        yield from scan.files_in(folder)
         stack.extend(scan.children.get(folder, []))
 
 
@@ -209,7 +209,8 @@ def review_items(scan):
 
 def dev_section(scan):
     """node_modules, virtualenvs and build output that can be recreated."""
-    names = {(f, n.lower()) for f, n, *_ in scan.files}
+    # Only the two names asked about below, not every file on the drive.
+    names = {(f, n.lower()) for f, n, *_ in scan.files if n.lower() in ("package.json", "pyvenv.cfg")}
     found = []
     for folder in sorted(scan.folders, key=len):
         base = os.path.basename(folder).lower()
@@ -250,7 +251,7 @@ def duplicate_candidates(scan):
 
 def system_notes(scan):
     """Space hogs that must not be deleted by hand, with the official way to deal with them."""
-    sizes = {os.path.normcase(os.path.join(f, n)): s for f, n, s, *_ in scan.files if f == DRIVE}
+    sizes = {os.path.normcase(os.path.join(f, n)): s for f, n, s, *_ in scan.files_in(DRIVE)}
     notes = []
 
     def add(title, size, how):

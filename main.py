@@ -91,7 +91,7 @@ class State:
         rows = [{"name": os.path.basename(c), "path": c, "size": scan.folders[c][0],
                  "count": scan.folders[c][1], "dir": True} for c in scan.children.get(path, [])]
         rows += [{"name": n, "path": os.path.join(f, n), "size": s, "dir": False}
-                 for f, n, s, *_ in scan.contents.get(path, [])]
+                 for f, n, s, *_ in scan.files_in(path)]
         rows.sort(key=lambda r: -r["size"])
         parent = None if path == scan.root else os.path.dirname(path)
         return {"path": path, "parent": parent, "size": scan.folders[path][0], "rows": rows[:500],
@@ -101,7 +101,10 @@ class State:
         text = text.lower().strip()
         if len(text) < 2:
             return []
-        hits = (f for f in self.scan.files if text in f[1].lower())
+        scan = self.scan
+        # Folders whose joined names contain the text at all, then the files themselves.
+        hits = (f for folder, joined in scan.joined_names() if text in joined.lower()
+                for f in scan.files_in(folder) if text in f[1].lower())
         return [{"path": os.path.join(f[0], f[1]), "size": f[2]}
                 for f in heapq.nlargest(300, hits, key=lambda f: f[2])]
 

@@ -1,4 +1,5 @@
 """Drive scanner (read only, never changes a file)."""
+import array
 import ctypes
 import hashlib
 import os
@@ -14,6 +15,10 @@ ATTR_COMPRESSED = 0x800
 ATTR_CLOUD = 0x1000 | 0x40000 | 0x400000
 # Reparse tags that point somewhere else (junctions and symlinks).
 LINK_TAGS = {0xA0000003, 0xA000000C}
+
+
+# Joins the file names of one folder. Windows does not allow it in a file name.
+SEP = "\0"
 
 
 def size_on_disk(path, logical):
@@ -44,18 +49,44 @@ def is_link(st):
 
 
 class Scan:
+    """A full drive can hold over a million files, so they are not kept as one Python object each.
+
+    Per folder only the file names are kept, joined into one string; sizes, dates and the
+    online-only flag sit in flat arrays. files_in() and files hand out the usual
+    (folder, name, size_on_disk, mtime, online_only) rows one at a time.
+    """
+
     def __init__(self, root, workers=8):
         self.root = os.path.abspath(root)
         self.workers = workers
-        self.files = []        # (folder, name, size_on_disk, mtime, online_only)
         self.folders = {}      # folder -> [total_size, file_count]
-        self.children = {}     # folder -> [subfolders]
-        self.contents = {}     # folder -> [files in that folder]
+        self.children = {}     # folder -> (subfolders)
+        self._names = {}       # folder -> (first index in the arrays, names joined by SEP)
+        self._sizes = array.array("q")
+        self._mtimes = array.array("d")
+        self._cloud = bytearray()
+        self.files = _AllFiles(self)
         self.denied = []
         self.count = 0
         self.bytes = 0
         self.current = ""
         self.seconds = 0.0
+
+    def files_in(self, folder):
+        """The files directly inside one folder."""
+        found = self._names.get(folder)
+        if not found:
+            return
+        start, joined = found
+        names = joined.split(SEP)
+        end = start + len(names)
+        for name, size, mtime, cloud in zip(names, self._sizes[start:end], self._mtimes[start:end],
+                                            self._cloud[start:end]):
+            yield folder, name, size, mtime, cloud == 1
+
+    def joined_names(self):
+        """(folder, every file name in it joined by SEP), for a quick text search."""
+        return ((folder, joined) for folder, (_, joined) in self._names.items())
 
     def run(self):
         start = time.time()
@@ -84,7 +115,7 @@ class Scan:
         return self
 
     def _read(self, folder, todo, lock):
-        found, subs, own = [], [], 0
+        names, sizes, mtimes, cloud_flags, subs, own = [], [], [], [], [], 0
         try:
             with os.scandir(long_path(folder)) as it:
                 for entry in it:
@@ -102,19 +133,26 @@ class Scan:
                             size = 0
                         elif attrs & (ATTR_SPARSE | ATTR_COMPRESSED):
                             size = size_on_disk(os.path.join(folder, entry.name), size)
-                        found.append((folder, entry.name, size, st.st_mtime, cloud))
+                        names.append(entry.name)
+                        sizes.append(size)
+                        mtimes.append(st.st_mtime)
+                        cloud_flags.append(cloud)
                         own += size
                     except OSError:
                         continue
         except OSError:
             with lock:
                 self.denied.append(folder)
+        joined = SEP.join(names)
         with lock:
-            self.files.extend(found)
-            self.folders[folder] = [own, len(found)]
-            self.children[folder] = subs
-            self.contents[folder] = found
-            self.count += len(found)
+            if names:
+                self._names[folder] = (len(self._sizes), joined)
+                self._sizes.extend(sizes)
+                self._mtimes.extend(mtimes)
+                self._cloud.extend(cloud_flags)
+            self.folders[folder] = [own, len(names)]
+            self.children[folder] = tuple(subs)
+            self.count += len(names)
             self.bytes += own
             self.current = folder
         for sub in subs:
@@ -128,6 +166,18 @@ class Scan:
             if parent in self.folders:
                 self.folders[parent][0] += self.folders[folder][0]
                 self.folders[parent][1] += self.folders[folder][1]
+
+
+class _AllFiles:
+    """Every scanned file, folder by folder, as (folder, name, size_on_disk, mtime, online_only)."""
+
+    def __init__(self, scan):
+        self._scan = scan
+
+    def __iter__(self):
+        scan = self._scan
+        for folder in list(scan._names):
+            yield from scan.files_in(folder)
 
 
 def _digest(path, limit=None):

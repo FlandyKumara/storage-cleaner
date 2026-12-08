@@ -70,6 +70,26 @@ class Safety(unittest.TestCase):
         scan = scanner.Scan(self.dir).run()
         self.assertEqual((scan.count, scan.bytes), (1, 3))
 
+    def test_scan_rows_folder_and_search(self):
+        write(self.path("d", "Setup One.exe"), b"abcd", age_hours=48)
+        write(self.path("d", "two.txt"), b"ab")
+        write(self.path("d", "sub", "setup2.msi"), b"a")
+        os.makedirs(self.path("empty"))
+        state = main.State(self.dir)
+        scan = state.scan.run()
+        rows = sorted(scan.files)
+        self.assertEqual([(os.path.relpath(f, self.dir), n, s, c) for f, n, s, _, c in rows],
+                         [("d", "Setup One.exe", 4, False), ("d", "two.txt", 2, False),
+                          (os.path.join("d", "sub"), "setup2.msi", 1, False)])
+        self.assertAlmostEqual(rows[0][3], time.time() - 48 * 3600, delta=60)
+        self.assertEqual(list(scan.files_in(self.path("empty"))), [])
+        view = state.folder(self.path("d"))
+        self.assertEqual([(r["name"], r["size"], r["dir"]) for r in view["rows"]],
+                         [("Setup One.exe", 4, False), ("two.txt", 2, False), ("sub", 1, True)])
+        self.assertEqual([os.path.basename(h["path"]) for h in state.search("SETUP")], ["Setup One.exe", "setup2.msi"])
+        self.assertEqual(state.search("e.e"), [{"path": self.path("d", "Setup One.exe"), "size": 4}])
+        self.assertEqual(state.search("\x00t"), [])  # the separator never matches across two names
+
     def test_cache_totals(self):
         write(self.path("app", "p1", "Cache", "deep", "a.bin"), b"abc", age_hours=48)
         write(self.path("app", "p2", "Cache", "b.bin"), b"de", age_hours=48)
