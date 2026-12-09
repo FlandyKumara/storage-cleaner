@@ -14,6 +14,11 @@ Other downloads are on the [Releases page](https://github.com/FlandyKumara/stora
 
 The files are not code-signed, so Windows SmartScreen may say "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. Right-click and choose **Run as administrator** for a fuller scan.
 
+### Updates
+When the app opens it checks GitHub for a newer release. If there is one, a notice in the lower right offers **Update now**: the program downloads the new `StorageCleaner.exe`, checks it against the size and SHA-256 listed on GitHub, swaps it in and starts again. Your files are not touched. If anything fails, the old version stays. A copy installed in Program Files downloads and opens the installer instead.
+
+To update by hand, double-click `update.bat` in the same folder as `StorageCleaner.exe`.
+
 > **Use at your own risk.** The program deletes files when you confirm it. It refuses to touch system folders, but you are the one who picks what goes. Read the review dialog before pressing **Clean now**.
 
 ![Title screen with the Start scan button](docs/title.png)
