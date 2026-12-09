@@ -7,6 +7,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,6 +17,7 @@ import actions
 import rules
 import scanner
 import settings
+import updater
 from version import __version__
 
 
@@ -109,6 +111,66 @@ class State:
                 for f in heapq.nlargest(300, hits, key=lambda f: f[2])]
 
 
+class Update:
+    """Asks GitHub for a newer release in the background and installs it when the user says so."""
+
+    def __init__(self, check=updater.check, install=updater.install, start=updater.start, quit=None):
+        self._check, self._install, self._start = check, install, start
+        self.quit = quit or (lambda: None)
+        self.lock = threading.Lock()
+        self.release = None
+        self.info = {"state": "checking", "version": "", "can_install": updater.frozen()}
+
+    def begin(self):
+        threading.Thread(target=self.look, daemon=True).start()
+
+    def look(self):
+        try:
+            self.release = self._check()
+        except (OSError, ValueError):
+            self.info["state"] = "offline"  # no internet: say nothing
+            return
+        if self.release:
+            self.info.update(state="available", version=self.release["version"], page=self.release["page"])
+        else:
+            self.info["state"] = "none"
+
+    def status(self):
+        return dict(self.info)
+
+    def install(self):
+        """Start the download. False if there is nothing to install or it is already running."""
+        with self.lock:
+            if not self.release or self.info["state"] not in ("available", "failed") or not self.info["can_install"]:
+                return False
+            self.info.update(state="downloading", done=0, total=0, error="")
+        threading.Thread(target=self._run, daemon=True).start()
+        return True
+
+    def _run(self):
+        def progress(done, total):
+            self.info.update(done=done, total=total)
+        try:
+            kind, path = self._install(self.release, progress=progress)
+            self._start(path)
+        except (OSError, updater.UpdateError) as error:
+            self.info.update(state="failed", error=str(error))
+            return
+        self.info.update(state="restarting", kind=kind)
+        # Give the page a moment to show the message, then close so the new copy takes over.
+        threading.Timer(1.5, self.quit).start()
+
+
+def quit_app():
+    try:
+        import webview
+        for window in list(webview.windows):
+            window.destroy()
+    except Exception:
+        pass
+    threading.Timer(3, lambda: os._exit(0)).start()
+
+
 def extensions(scan):
     totals = {}
     for _, name, size, *_ in scan.files:
@@ -119,7 +181,9 @@ def extensions(scan):
     return [{"ext": e, "size": s, "count": c} for e, (s, c) in top]
 
 
-def make_handler(state, token):
+def make_handler(state, token, update=None):
+    update = update or Update()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -154,6 +218,8 @@ def make_handler(state, token):
                 return self.send(state.status())
             if url.path == "/api/background/view":
                 return self.send(settings.load_view())
+            if url.path == "/api/update":
+                return self.send(update.status())
             if url.path == "/api/background":
                 found = settings.load_background()
                 return self.send(found[0], kind=found[1]) if found else self.send(b"", 204)
@@ -177,6 +243,17 @@ def make_handler(state, token):
                     return self.send({"error": "The picture is larger than 25 MB."}, 413)
                 error = settings.save_background(self.rfile.read(length))
                 return self.send({"error": error}, 400) if error else self.send({"ok": True})
+            if self.path == "/api/update/install":
+                if not update.info["can_install"] and update.release:
+                    webbrowser.open(update.release["page"])  # running from source: show the download page
+                    return self.send({"ok": True, "opened": True})
+                if not state.lock.acquire(blocking=False):
+                    return self.send({"error": "files are being cleaned, try again when it is done"}, 409)
+                try:
+                    started = update.install()
+                finally:
+                    state.lock.release()
+                return self.send({"ok": True}) if started else self.send({"error": "no update to install"}, 409)
             if self.path == "/api/background/reset":
                 settings.clear_background()
                 return self.send({"ok": True})
@@ -275,14 +352,21 @@ def main():
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true", help="start the server without opening anything")
     parser.add_argument("--browser", action="store_true", help="open in the default browser instead of the app window")
+    parser.add_argument("--update", action="store_true", help="update StorageCleaner.exe to the newest release (update.bat)")
     args = parser.parse_args()
+    if args.update:
+        raise SystemExit(updater.run_from_command_line())
+    if updater.frozen():
+        threading.Thread(target=updater.clean_leftovers, args=(sys.executable, 10), daemon=True).start()
     state = State(args.root)
     if args.report:
         state.run()
         print_report(state)
         return
     token = secrets.token_urlsafe(24)
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(state, token))
+    update = Update(quit=quit_app)
+    update.begin()
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(state, token, update))
     url = f"http://127.0.0.1:{server.server_address[1]}/#{token}"
     print("Open:", url, flush=True)
     if args.no_browser:

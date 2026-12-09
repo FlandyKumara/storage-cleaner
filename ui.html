@@ -162,6 +162,13 @@ dialog.permanent::before { flex:none; }
 .tray p { margin:0; flex:1 1 240px; }
 #toast { position:fixed; top:12px; right:12px; left:12px; margin:0 auto; max-width:480px; border:2px solid var(--danger); padding:10px 14px; z-index:5; }
 #toast:empty { display:none; }
+/* Update notice: a small paper card in the lower right, above the background button and the selection tray. */
+#update { position:fixed; right:24px; bottom:84px; z-index:4; max-width:400px; padding:12px 16px 14px; border-left:4px solid var(--cyan-deep); --cut:14px; }
+body:has(#tray:not([hidden])) #update { bottom:110px; }
+#update p { margin:0 0 10px; }
+#update .bar { height:8px; background:#d3d8d9; margin:0 0 10px; }
+#update .bar i { display:block; height:100%; width:0; background:var(--cyan-deep); }
+#update .tools { display:flex; gap:8px; flex-wrap:wrap; }
 .sr { position:absolute; top:0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 /* Dialog: the title and buttons stay put, only the content scrolls. The dark backdrop separates it from the page, so no shadow. */
 dialog { --cut:28px; width:min(820px,calc(100vw - 32px)); max-height:min(88vh,760px); margin:auto; padding:0; border:0; border-radius:0; }
@@ -360,6 +367,14 @@ body:has(#tray:not([hidden])) #app.overview main { padding-bottom:140px; }
   <button class="go" id="review">Review before cleaning</button>
 </div></footer>
 <div id="toast" class="paper" role="alert"></div>
+<section id="update" class="paper notch" hidden aria-labelledby="update-text">
+  <p id="update-text" role="status"></p>
+  <div class="bar" id="update-bar" hidden><i></i></div>
+  <div class="tools">
+    <button id="update-go">Update now</button>
+    <button id="update-later">Later</button>
+  </div>
+</section>
 <dialog id="dialog" class="paper notch" aria-labelledby="dialog-title"></dialog>
 <dialog id="bg-dialog" class="paper notch" aria-labelledby="bg-title">
   <h2 id="bg-title">Change background</h2>
@@ -931,6 +946,52 @@ $("bin").onclick = async () => {
 };
 $("rescan").onclick = startScan;
 poll();
+
+// Updates: the server asks GitHub in the background; this only shows the answer.
+let updateTimer;
+async function updateNotice() {
+  clearTimeout(updateTimer);
+  let u;
+  try { u = await api("/api/update"); } catch { return; }
+  const box = $("update"), go = $("update-go"), bar = $("update-bar");
+  if (u.state === "checking") { updateTimer = setTimeout(updateNotice, 2000); return; }
+  if (u.state === "none" || u.state === "offline" || sessionStorage.updateLater === u.version) { box.hidden = true; return; }
+  box.hidden = false;
+  bar.hidden = u.state !== "downloading";
+  go.hidden = $("update-later").hidden = u.state === "downloading" || u.state === "restarting";
+  go.disabled = false;
+  if (u.state === "available") {
+    $("update-text").textContent = u.can_install
+      ? `Version ${u.version} is out. Update now: the program downloads it, checks it and starts again. Your files are not touched.`
+      : `Version ${u.version} is out. This copy runs from source code, so get it with  git pull  or from the download page.`;
+    go.textContent = u.can_install ? "Update now" : "Open download page";
+  } else if (u.state === "downloading") {
+    const pct = u.total ? Math.floor(u.done / u.total * 100) : 0;
+    $("update-text").textContent = `Downloading version ${u.version}: ${pct}%`;
+    bar.firstElementChild.style.width = pct + "%";
+    updateTimer = setTimeout(updateNotice, 500);
+  } else if (u.state === "restarting") {
+    $("update-text").textContent = u.kind === "setup"
+      ? `The installer for version ${u.version} is open. Follow its steps; this window closes now.`
+      : `Updated to version ${u.version}. Starting the new version...`;
+  } else if (u.state === "failed") {
+    $("update-text").textContent = `The update failed and nothing was changed: ${u.error}`;
+    go.textContent = "Try again";
+  }
+}
+$("update-go").onclick = async () => {
+  $("update-go").disabled = true;
+  try {
+    const r = await api("/api/update/install", {});
+    if (r.opened) { $("update").hidden = true; return; }
+  } catch (e) { toast("Could not start the update: " + e.message); }
+  updateNotice();
+};
+$("update-later").onclick = async () => {
+  try { sessionStorage.updateLater = (await api("/api/update")).version; } catch {}
+  $("update").hidden = true;
+};
+updateNotice();
 </script>
 </body>
 </html>
