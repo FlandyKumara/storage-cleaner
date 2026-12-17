@@ -116,7 +116,7 @@ CACHE_RULES = [
 CACHE_FILES = {"thumbs": ("thumbcache_*.db",), "conda": ("*.conda", "*.tar.bz2")}
 
 # Shown as "Close X first", because an open app keeps its cache locked.
-CLOSE_FIRST = {"chrome": "Chrome", "edge": "Edge", "brave": "Brave", "firefox": "Firefox", "opera": "Opera",
+CLOSE_FIRST = {"vscode": "VS Code and Cursor", "discord": "Discord", "chrome": "Chrome", "edge": "Edge", "brave": "Brave", "firefox": "Firefox", "opera": "Opera",
                "vivaldi": "Vivaldi", "slack": "Slack", "teams": "Teams", "whatsapp": "WhatsApp", "zoom": "Zoom",
                "spotify": "Spotify", "steam": "Steam", "epic": "Epic Games", "roblox": "Roblox"}
 
