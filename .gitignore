@@ -7,3 +7,5 @@ anti-slop/
 build/
 dist/
 *.spec
+# Local UI audit screenshots (they show personal file names)
+docs/audit/
