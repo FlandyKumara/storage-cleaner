@@ -40,7 +40,7 @@ p { margin:4px 0 12px; max-width:70ch; }
 
 button, select, input[type=search] { font:inherit; color:var(--ink); background:var(--paper); border:1px solid var(--edge); border-radius:0; min-height:44px; padding:8px 14px; }
 button { font-family:var(--display); font-size:16px; }
-button, select, summary, label.pick, .tile { cursor:pointer; }
+button, select, label.pick, .tile { cursor:pointer; }
 button:hover:not(:disabled), select:hover { background:#e2e6e7; }
 button:active:not(:disabled) { transform:translateY(1px); }
 button:disabled { cursor:not-allowed; border-style:dashed; color:var(--muted); }
@@ -62,8 +62,7 @@ button.go:hover:not(:disabled) { background:var(--cyan-hover); }
 
 header { color:var(--on-night); }
 header .wrap { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding-top:16px; padding-bottom:16px; }
-header .brand { margin:0; font-size:22px; font-weight:700; }
-header .hint { margin:0; flex:1 1 260px; color:var(--on-night-muted); font-size:14px; }
+header .brand { margin:0 auto 0 0; font-size:22px; font-weight:700; }
 
 /* Screen 2: summary. Left column reads the drive, right column is the tile stack. */
 .home { display:flex; flex-wrap:wrap; align-items:center; gap:40px; }
@@ -74,15 +73,16 @@ h1.drive { margin:0; font-size:clamp(40px,5vw,64px); line-height:.9; font-weight
 /* A scanned folder path is long, so it gets a smaller size than a drive letter. */
 h1.drive.long { font-size:clamp(24px,2.4vw,34px); line-height:1.1; overflow-wrap:anywhere; }
 .drivesub { margin:8px 0 0; color:var(--on-night-muted); }
-.plate { background:var(--night); border:1px solid #3c5560; padding:12px 16px; max-width:480px; }
-.plate p { margin:0; font-size:14px; }
-.plate .alert { color:#ffcf6b; }
+.plate { background:var(--night); border:1px solid #3c5560; padding:2px 4px 2px 16px; width:fit-content; max-width:480px; }
+.plate .head { color:#ffcf6b; font-size:14px; }
+.plate .note { margin:0 12px 10px 0; font-size:14px; }
+.plate .why:hover:not(:disabled) { background:var(--night2); }
 .map { display:flex; height:14px; overflow:hidden; background:var(--free); gap:3px; max-width:520px; }
 .map i { display:block; min-width:3px; }
 .legend { display:flex; flex-wrap:wrap; gap:4px 18px; list-style:none; margin:10px 0 0; padding:0; font-size:13px; color:var(--on-night-muted); font-variant-numeric:tabular-nums; }
 .legend li::before { content:""; display:inline-block; width:10px; height:10px; margin-right:6px; background:var(--tone); outline:1px solid var(--night-line); }
 .deck { flex:1 1 560px; max-width:720px; min-width:0; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; }
-.tile { --cut:16px; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; gap:6px; min-height:96px; padding:16px 20px; text-align:left; border:0; background:var(--paper); color:var(--ink); clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%); font-weight:400; }
+.tile { --cut:16px; display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; gap:12px; min-height:96px; padding:16px 20px; text-align:left; border:0; background:var(--paper); color:var(--ink); clip-path:polygon(0 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%); font-weight:400; }
 .tile:hover:not(:disabled) { background:var(--hover); }
 .tile:hover .lab { text-decoration:underline; }
 .tile:focus-visible { outline-offset:-6px; outline-color:var(--cyan-deep); }
@@ -103,7 +103,6 @@ h1.drive.long { font-size:clamp(24px,2.4vw,34px); line-height:1.1; overflow-wrap
 .side .all:hover:not(:disabled) { background:#0b6178; }
 .side button:focus-visible { outline:3px solid var(--ink); outline-offset:-6px; }
 .side button:disabled { background:var(--paper2); color:var(--muted); }
-.side .open small { display:block; font:400 13px "Segoe UI",sans-serif; }
 .big .num { font-size:56px; }
 @media (min-width:1100px) { .deck { transform:perspective(1800px) rotateY(-11deg) rotateZ(-1.2deg); transform-origin:right center; } }
 
@@ -121,7 +120,15 @@ nav.cats button[aria-current=page], nav.cats button[aria-current=page]:hover { b
 nav.cats button[aria-current=page] span:last-child { color:var(--muted); }
 .navselect { display:none; color:var(--on-night); }
 #view { --cut:24px; flex:999 1 560px; min-width:0; padding:24px 28px 28px; }
-#view > h2 { font-size:34px; }
+#view h2 { font-size:34px; margin:0; }
+.head { display:flex; flex-wrap:wrap; align-items:center; gap:0 4px; }
+.note { margin:0 0 8px; }
+/* The "?" button: a 44px target around a small square. Its text stays hidden until it is pressed. */
+button.why { flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; background:none; color:inherit; }
+.why span { width:24px; height:24px; border:1px solid currentColor; font:600 14px/22px var(--display); }
+.why[aria-expanded=true] span { background:var(--ink); color:var(--paper); }
+.plate .why[aria-expanded=true] span { background:var(--on-night); color:var(--night); }
+.chip { border:1px solid var(--edge); padding:0 8px; font-size:13px; white-space:nowrap; }
 .tools { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
 .tag { display:inline-block; background:var(--tone); color:#fff; padding:2px 20px 2px 10px; font:600 14px/1.6 var(--display); margin-bottom:8px; clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%); }
 ul.rows { list-style:none; margin:0; padding:0; border-top:2px solid var(--ink); }
@@ -134,13 +141,18 @@ label.pick:focus-within { outline:3px solid var(--cyan-deep); outline-offset:-3p
 input[type=checkbox] { width:20px; height:20px; margin:0; cursor:pointer; accent-color:var(--cyan-deep); }
 .name { font-weight:600; overflow-wrap:anywhere; }
 .row .sub { font-size:13px; }
-.size { text-align:right; white-space:nowrap; font:600 20px/1.3 var(--display); font-variant-numeric:tabular-nums; padding-right:4px; }
+.size { min-width:100px; text-align:right; white-space:nowrap; font:600 20px/1.3 var(--display); font-variant-numeric:tabular-nums; padding-right:4px; }
 .bar { height:4px; background:var(--tone,var(--cyan-deep)); margin-top:6px; min-width:2px; }
-.row button, details button { margin-top:6px; }
-summary { min-height:44px; display:flex; align-items:center; gap:6px; color:var(--safe); width:max-content; font-weight:600; }
-summary::before { content:"+"; font-weight:700; }
-details[open] summary::before { content:"\2212"; }
+.end { display:flex; align-items:center; gap:6px; }
+.row:has(> .pick) .end { min-height:44px; }
+.acts { display:flex; }
+button.icon { flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; background:none; border-color:transparent; }
+.icon[aria-expanded=true] svg { transform:rotate(180deg); }
+.places { margin-top:6px; }
+.place { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.more { margin-top:16px; }
 .group { margin-top:16px; }
+.group h3 { display:flex; justify-content:space-between; gap:16px; margin-bottom:6px; padding-right:4px; }
 .warn { color:var(--danger); font-weight:600; }
 .field { display:block; font-weight:600; margin-bottom:4px; }
 input[type=search] { width:100%; margin-bottom:12px; }
@@ -208,7 +220,6 @@ dialog .tools button:last-child { padding-right:36px; clip-path:polygon(0 0,100%
 .corner { position:absolute; right:24px; bottom:24px; z-index:2; display:flex; gap:8px; }
 .corner button { font-size:14px; }
 .version { position:absolute; left:clamp(16px,4vw,48px); bottom:24px; margin:0; font-size:13px; color:var(--on-night-muted); font-variant-numeric:tabular-nums; }
-header .brand small { margin-left:8px; font:400 13px/1 "Segoe UI",system-ui,sans-serif; color:var(--on-night-muted); }
 /* Background dialog: a preview of the current picture with the scrim it will get. */
 #bg-dialog { width:min(680px,calc(100vw - 32px)); }
 .preview { position:relative; aspect-ratio:16/9; margin:0 auto; background:#16222b; overflow:hidden; border:1px solid var(--edge); touch-action:none; user-select:none; }
@@ -259,13 +270,13 @@ body:has(#tray:not([hidden])) #app.overview main { padding-bottom:140px; }
   .slab { padding:20px; }
   .start { font-size:22px; padding-right:48px; }
   #percent { font-size:56px; }
-  header .hint { display:none; }
   nav.cats { max-width:none; }
   nav.cats .groups { display:none; }
   .navselect { display:block; }
   .navselect select { width:100%; }
   #view { padding:16px; }
-  #view > h2 { font-size:26px; }
+  #view h2 { font-size:26px; }
+  .end { flex-direction:column; align-items:flex-end; }
   .treemap { height:260px; }
   .gauge { width:110px; height:110px; }
   .deck { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -342,8 +353,7 @@ body:has(#tray:not([hidden])) #app.overview main { padding-bottom:140px; }
 <div class="corner"><button id="bg-open" class="night">Change background</button></div></section>
 <div id="app" hidden>
 <header><div class="wrap">
-  <p class="brand">Storage Cleaner<small id="head-version"></small></p>
-  <p class="hint">Scanning only reads. Deleting always needs a tick and a confirmation.</p>
+  <p class="brand">Storage Cleaner</p>
   <button id="bg-open2" class="night">Change background</button>
   <button id="rescan" class="night" disabled>Scan again</button>
   <button id="bin" class="night danger" disabled>Empty Recycle Bin</button>
@@ -387,7 +397,7 @@ body:has(#tray:not([hidden])) #app.overview main { padding-bottom:140px; }
       <button id="bg-center">Center</button>
       <p class="muted">Drag the picture to choose which part shows. The box has the same shape as this window.</p>
     </div>
-    <p class="muted">Any PNG, JPG, GIF, WebP or BMP on this PC, up to 25 MB. The program keeps its own copy, so the original can be moved or deleted later.</p>
+    <p class="muted">PNG, JPG, GIF, WebP or BMP, up to 25 MB.</p>
     <p class="warn" id="bg-error" role="alert"></p>
     <input type="file" id="bg-file" accept="image/png,image/jpeg,image/gif,image/webp,image/bmp" hidden>
   </div>
@@ -433,10 +443,24 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $("toast").textContent = "", 8000);
 }
-function reveal(path) {
-  const button = el("button", { textContent: "Open location", ariaLabel: "Open location " + path });
-  button.onclick = () => api("/api/reveal", { path }).catch(() => toast("Could not open the location. It may have been moved or deleted: " + path));
+const ICONS = { reveal: "M3 6h6l2 2h10v11H3z", enter: "M9 5l7 7-7 7", down: "M5 9l7 7 7-7", up: "M20 12H5M11 5l-7 7 7 7" };
+const icon = path => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>`;
+function iconButton(path, action, target, onclick) {
+  const button = el("button", { className: "icon", title: action, ariaLabel: `${action} ${target}`, onclick });
+  button.innerHTML = icon(path);
   return button;
+}
+function reveal(path) {
+  return iconButton(ICONS.reveal, "Open location", path, () => api("/api/reveal", { path }).catch(() => toast("Could not open the location. It may have been moved or deleted: " + path)));
+}
+// The explanation stays behind a "?" button. Returns the button and the hidden text it shows.
+let notes = 0;
+function help(about, text) {
+  const note = el("p", { className: "note", id: "note-" + ++notes, hidden: true, textContent: text });
+  const button = el("button", { className: "why", title: "Explain", ariaLabel: "Explain: " + about, ariaExpanded: "false" }, el("span", { textContent: "?" }));
+  button.setAttribute("aria-controls", note.id);
+  button.onclick = () => { note.hidden = !note.hidden; button.ariaExpanded = String(!note.hidden); };
+  return [button, note];
 }
 const empty = text => el("p", { className: "muted", textContent: text });
 function bar(part, whole) {
@@ -444,15 +468,16 @@ function bar(part, whole) {
   node.style.width = (whole ? part / whole * 100 : 0) + "%";
   return node;
 }
-function row({ pick, name, sub, bytes, max, extra }) {
+function row({ pick, name, about, chip, sub, bytes, max, extra, actions = [] }) {
+  const [why, note] = about ? help(name, about) : [];
+  const label = el("div", { className: "name", textContent: name });
   return el("li", { className: pick ? "row" : "row plain" }, pick,
-    el("div", {}, el("div", { className: "name", textContent: name }), sub && el("div", { className: "sub", textContent: sub }),
-      max ? bar(bytes, max) : null, extra),
-    el("div", { className: "size", textContent: size(bytes) }));
+    el("div", {}, why || chip ? el("div", { className: "head" }, label, why, chip && el("span", { className: "chip", textContent: chip })) : label,
+      note, sub && el("div", { className: "sub", textContent: sub }), max ? bar(bytes, max) : null, extra),
+    el("div", { className: "end" }, el("div", { className: "size", textContent: size(bytes) }), actions.length && el("div", { className: "acts" }, ...actions)));
 }
-function list(items, make, none) {
+function list(items, make, none, max = Math.max(...items.map(i => i.size))) {
   if (!items.length) return empty(none);
-  const max = Math.max(...items.map(i => i.size));
   return el("ul", { className: "rows" }, ...items.map(i => make(i, max)));
 }
 function pickBox(item, label) {
@@ -483,10 +508,13 @@ function updateTray() {
     full ? el("span", { className: "warn", textContent: ` ${plural(full, "duplicate group")} fully selected; keep at least one copy.` }) : "");
 }
 
-function header(title, tone, tag, text) {
+// `line` is always visible, `note` sits behind the "?" button.
+function header(title, tone, tag, { line, note }) {
   const chip = el("span", { className: "tag", textContent: tag });
   chip.style.setProperty("--tone", `var(--${tone})`);
-  return [el("h2", { id: "title", tabIndex: -1, textContent: title }), chip, el("p", { textContent: text })];
+  const heading = el("h2", { id: "title", tabIndex: -1, textContent: title });
+  const [why, text] = note ? help(title, note) : [];
+  return [el("div", { className: "head" }, heading, why), chip, text, line && el("p", { textContent: line })].filter(Boolean);
 }
 const SHORT = { installer: "Installers", archive: "Zip/rar archives", dev: "Project dependencies", big: "Large files", old: "Old downloads", dup: "Duplicates" };
 
@@ -494,12 +522,20 @@ const views = {
   cache() {
     const all = el("button", { textContent: "Select all caches", disabled: !report.caches.length,
       onclick: () => { report.caches.forEach(i => selected.set(i.id, i)); syncBoxes(); updateTray(); } });
-    return [...header("Cache and temporary files", "safe", "Safe: rebuilt automatically",
-      "Deleted permanently, not sent to the Recycle Bin. Files in use are skipped, so close the related apps first."),
+    return [...header("Safe to clean", "safe", "Rebuilt automatically", { line: "Deleted permanently. Close the apps first.",
+      note: "Cache and temporary files that apps and Windows make again when needed. They do not go to the Recycle Bin. Files in use are skipped." }),
       el("div", { className: "tools" }, all),
       list(report.caches, (i, max) => {
-        const node = row({ pick: pickBox(i, i.title), name: i.title, sub: `${i.note} ${plural(i.count, "file")}.`, bytes: i.size, max,
-          extra: el("details", {}, el("summary", { textContent: "Show locations" }), ...i.roots.map(r => el("div", {}, el("div", { className: "sub", textContent: r }), reveal(r)))) });
+        const places = el("div", { className: "places", id: "places-" + i.id, hidden: true },
+          ...i.roots.map(r => el("div", { className: "place" }, el("div", { className: "sub", textContent: r }), reveal(r))));
+        const toggle = iconButton(ICONS.down, "Show locations", "of " + i.title, () => {
+          places.hidden = !places.hidden;
+          toggle.ariaExpanded = String(!places.hidden);
+        });
+        toggle.ariaExpanded = "false";
+        toggle.setAttribute("aria-controls", places.id);
+        const node = row({ pick: pickBox(i, i.title), name: i.title, about: i.note, chip: i.close && `Close ${i.close} first`, bytes: i.size, max,
+          actions: [toggle], extra: places });
         node.style.setProperty("--tone", "var(--safe)");
         return node;
       }, "No caches need cleaning.")];
@@ -507,10 +543,11 @@ const views = {
   section(id) {
     const s = report.sections.find(x => x.id === id);
     const max = Math.max(0, ...s.items.map(i => i.size));
+    const dated = id === "installer" || id === "old";
     const make = i => {
       const node = row({ pick: pickBox(i, i.path), name: baseName(i.path),
-        sub: `${parentName(i.path)}  (modified ${new Date(i.mtime * 1000).toLocaleDateString("en-US", { dateStyle: "medium" })})`,
-        bytes: i.size, max, extra: reveal(i.path) });
+        sub: parentName(i.path) + (dated ? `  (modified ${new Date(i.mtime * 1000).toLocaleDateString("en-US", { dateStyle: "medium" })})` : ""),
+        bytes: i.size, max, actions: [reveal(i.path)] });
       node.style.setProperty("--tone", "var(--check)");
       return node;
     };
@@ -520,16 +557,15 @@ const views = {
       el("div", { className: "group" }, el("h3", { textContent: `Group ${n + 1}: ${g.length} copies, ${size(g[0].size)} each` }),
         el("ul", { className: "rows" }, ...g.map(make)))));
     else body = el("ul", { className: "rows" }, ...s.items.map(make));
-    return [...header(SHORT[id] || s.title, "check", "Check first: goes to Recycle Bin",
-      s.note + " Space is freed only after the Recycle Bin is emptied."), body];
+    return [...header(SHORT[id] || s.title, "check", "Check first: goes to Recycle Bin", s), body];
   },
   folders() {
     const box = el("div", {}, empty("Loading folder..."));
     loadFolder(box);
-    return [...header("Folder map", "action", "View only", "The bigger the box, the bigger its contents. Click a folder to open it."), box];
+    return [...header("Folder map", "action", "View only", { note: "The bigger the box, the bigger its contents. Click a folder to open it." }), box];
   },
   search() {
-    const out = el("div", { ariaLive: "polite" }, empty("Type at least 2 characters to search."));
+    const out = el("div", {}, empty("Type at least 2 characters to search."));
     const input = el("input", { type: "search", id: "query", placeholder: "Example: .iso or setup" });
     let timer;
     input.oninput = () => {
@@ -541,32 +577,49 @@ const views = {
         try {
           const rows = await api("/api/search?q=" + encodeURIComponent(q));
           if (q !== input.value.trim()) return;
-          out.replaceChildren(list(rows, (r, max) => row({ name: baseName(r.path), sub: parentName(r.path), bytes: r.size, max, extra: reveal(r.path) }),
-            `No file names match "${q}".`));
-        } catch (e) { out.replaceChildren(el("p", { className: "warn", textContent: `Search failed: ${e.message}. Change the keyword to try again.` })); }
+          const max = rows.length ? rows[0].size : 0;
+          const make = r => row({ name: baseName(r.path), sub: parentName(r.path), bytes: r.size, max, actions: [reveal(r.path)] });
+          const found = list(rows.slice(0, 50), make, `No file names match "${q}".`, max);
+          let shown = 50;
+          const more = el("button", { className: "more", textContent: "Show more", onclick: () => {
+            const next = rows.slice(shown, shown += 50).map(make);
+            found.append(...next);
+            if (shown >= rows.length) more.remove();
+            next[0].querySelector("button").focus();
+          } });
+          out.replaceChildren(found, rows.length > 50 ? more : "");
+          $("announce").textContent = plural(rows.length, "file") + " found.";
+        } catch (e) { out.replaceChildren(el("p", { className: "warn", role: "alert", textContent: `Search failed: ${e.message}. Change the keyword to try again.` })); }
       }, 300);
     };
-    return [...header("Search files", "action", "View only", "Shows up to the 300 largest matches."),
+    return [...header("Search files", "action", "View only", { note: "Shows up to the 300 largest matches." }),
       el("label", { className: "field", htmlFor: "query", textContent: "File name" }), input, out];
   },
   types() {
-    return [...header("File types", "action", "View only", "The 30 extensions that use the most space."),
+    return [...header("File types", "action", "View only", { note: "The 30 extensions that use the most space." }),
       list(report.extensions, (e, max) => row({ name: e.ext, sub: plural(e.count, "file"), bytes: e.size, max }), "No file type data yet.")];
   },
   apps() {
     return [...header("Installed apps", "action", "Uninstall through Windows",
-      "Open Settings > Apps > Installed apps. Sizes come from Windows records, so they may be inaccurate or missing."),
+      { note: "Open Settings > Apps > Installed apps. Sizes come from Windows records, so they may be inaccurate or missing." }),
       list(report.apps, (a, max) => row({ name: a.name, bytes: a.size, max }), "Windows has no size recorded for any app.")];
   },
   system() {
-    return [...header("Manual tips", "action", "Do these yourself", "This program does not delete these items. Follow the official steps."),
-      list(report.system, (n, max) => row({ name: n.title, sub: n.how, bytes: n.size, max }), "No extra tips.")];
+    const tips = report.system.filter(n => !n.group);
+    const max = Math.max(0, ...report.system.map(n => n.size));
+    // Games of one library share one uninstall step, so it is written once above them.
+    const libraries = [...Map.groupBy(report.system.filter(n => n.group), n => n.group)].map(([name, games]) =>
+      el("div", { className: "group" }, el("h3", {}, el("span", { textContent: name }), el("span", { textContent: size(sum(games)) })),
+        el("p", { textContent: games[0].how }), list(games, g => row({ name: g.title, bytes: g.size, max }), "")));
+    return [...header("Games and tips", "action", "Do these yourself", { note: "This program does not delete these items. Follow the official steps." }),
+      ...libraries, el("div", { className: "group" }, libraries.length ? el("h3", { textContent: "Windows and apps" }) : null,
+        list(tips, n => row({ name: n.title, sub: n.how, bytes: n.size, max }), "No extra tips."))];
   },
   result() {
     const freed = result.reduce((a, r) => a + r.freed, 0), moved = result.reduce((a, r) => a + r.recycled, 0);
     const failed = result.filter(r => !r.ok).length;
     return [...header("Cleaning results", failed ? "danger" : "safe", failed ? `${failed} failed` : "Done",
-      `Deleted permanently: ${size(freed)}. Moved to Recycle Bin: ${size(moved)}. Press Scan again to see the latest state.`),
+      { line: `Deleted permanently: ${size(freed)}. Moved to Recycle Bin: ${size(moved)}. Press Scan again to see the latest state.` }),
       el("ul", { className: "rows" }, ...result.map(r => el("li", { className: "row plain" },
         el("div", {}, el("div", { className: "name", textContent: r.name }), el("div", { className: r.ok ? "sub" : "warn", textContent: r.message })))))];
   }
@@ -601,11 +654,11 @@ async function loadFolder(box, focus) {
       map.append(tile);
     }
     const up = el("button", { className: "up", ariaLabel: "Up one folder", title: "Up one folder", disabled: !f.parent, onclick: () => open(f.parent) });
-    up.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square"/></svg>';
+    up.innerHTML = icon(ICONS.up);
     const where = el("h3", { tabIndex: -1, textContent: `${f.path}  (${size(f.size)})`, className: "name" });
     box.replaceChildren(el("div", { className: "crumb" }, up, where), top.length ? map : empty("This folder is empty."),
-      list(f.rows, (r, max) => row({ name: r.name, sub: r.dir ? `Folder, ${plural(r.count, "file")}` : "File", bytes: r.size, max,
-        extra: el("div", { className: "tools" }, r.dir && el("button", { textContent: "Open folder", ariaLabel: "Open folder " + r.name, onclick: () => open(r.path) }), reveal(r.path)) }), "Nothing inside."),
+      list(f.rows, (r, max) => row({ name: r.name, sub: r.dir ? plural(r.count, "file") : "File", bytes: r.size, max,
+        actions: [r.dir && iconButton(ICONS.enter, "Open folder", r.name, () => open(r.path)), reveal(r.path)] }), "Nothing inside."),
       f.more ? empty(`${count(f.more)} smaller items are not shown.`) : "");
     if (focus) where.focus();
   } catch (e) {
@@ -617,19 +670,19 @@ async function loadFolder(box, focus) {
 function navItems() {
   const dup = items => sum(items) - sum([...Map.groupBy(items, i => i.group).values()].map(g => g[0]));
   const checks = report.sections.map(s => [s.id, SHORT[s.id] || s.title, size(s.id === "dup" ? dup(s.items) : sum(s.items))]);
-  return [["Safe to clean", [["cache", "Cache and temp", size(sum(report.caches))]]],
+  return [["", [["cache", "Safe to clean", size(sum(report.caches))]]],
     ["Check first", checks],
-    ["Browse", [["folders", "Folder map"], ["search", "Search files"], ["types", "File types"], ["apps", "Apps"], ["system", "Manual tips"]]]];
+    ["Browse", [["folders", "Folder map"], ["search", "Search files"], ["types", "File types"], ["system", "Games and tips"], ["apps", "Installed apps"]]]];
 }
 function buildNav() {
-  $("groups").replaceChildren(...navItems().flatMap(([group, items]) => [el("h3", { textContent: group }),
+  $("groups").replaceChildren(...navItems().flatMap(([group, items]) => [group && el("h3", { textContent: group }),
     ...items.map(([id, label, total]) => {
       const b = el("button", { onclick: () => go(id) }, el("span", { textContent: label }), el("span", { textContent: total || "" }));
       b.dataset.tab = id;
       return b;
-    })]));
-  $("jump").replaceChildren(...navItems().map(([group, items]) => el("optgroup", { label: group },
-    ...items.map(([id, label, total]) => el("option", { value: id, textContent: total ? `${label} (${total})` : label })))));
+    })].filter(Boolean)));
+  const option = ([id, label, total]) => el("option", { value: id, textContent: total ? `${label} (${total})` : label });
+  $("jump").replaceChildren(...navItems().flatMap(([group, items]) => group ? el("optgroup", { label: group }, ...items.map(option)) : items.map(option)));
 }
 // The navigation is not rebuilt, so keyboard focus stays where it is.
 function go(id) {
@@ -645,7 +698,7 @@ function showSummary() {
   const unique = new Map(r.sections.filter(s => s.id !== "dup").flatMap(s => s.items).map(i => [i.path, i]));
   const check = sum([...unique.values()]);
   const games = sum(r.system.filter(n => n.group));
-  const parts = [["Safe to clean", safe, "safe"], ["To check", check, "check"], ["Games", games, "game"],
+  const parts = [["Safe to clean", safe, "safe"], ["Check first", check, "check"], ["Games", games, "game"],
     ["Other used", Math.max(r.used - safe - check - games, 0), "other"], ["Free", r.free, "free"]];
   // Over the background art the colors must be bright, so the disk band has its own.
   const bright = { safe: "var(--cyan)", check: "var(--amber)", game: "var(--game)", other: "var(--other)", free: "var(--free)" };
@@ -669,21 +722,20 @@ function showSummary() {
   const dupItems = r.sections.find(s => s.id === "dup")?.items || [];
   const dupGroups = [...Map.groupBy(dupItems, i => i.group).values()];
   const dupExtra = sum(dupItems) - sum(dupGroups.map(g => g[0]));
-  const checkNames = checks.filter(s => s.items.length).map(s => SHORT[s.id] || s.title).join(", ");
   const selectAll = () => { r.caches.forEach(i => selected.set(i.id, i)); syncBoxes(); openList("cache"); };
   const lead = el("div", { className: "lead-tile span6 notch" },
-    tile("Safe to clean", "Cache and temporary files, rebuilt automatically", "cache", "", safe),
+    tile("Safe to clean", "", "cache", "", safe),
     el("div", { className: "side" },
-      el("button", { className: "open", onclick: () => openList("cache") }, "Open the list", el("small", { textContent: plural(r.caches.length, "location") })),
+      el("button", { className: "open", onclick: () => openList("cache") }, "Open the list"),
       el("button", { className: "all", textContent: "Select all caches", disabled: !r.caches.length, onclick: selectAll })));
   const deck = el("nav", { className: "deck", ariaLabel: "Categories" }, lead,
-    tile("Check first", (checkNames ? checkNames + ". " : "") + "Goes to the Recycle Bin.", largest.id, "span4 big", check),
+    tile("Check first", "Goes to the Recycle Bin", largest.id, "span4 big", check),
     tile("Duplicates", plural(dupGroups.length, "group"), "dup", "span2", dupExtra),
-    tile("Folder map", "Browse by size", "folders", "span2"),
-    tile("Search files", "By file name", "search", "span2"),
-    tile("File types", "Top 30 extensions", "types", "span2"),
-    tile("Games and manual tips", "Removed by you, not by this program", "system", "span3", games),
-    tile("Installed apps", "Uninstall through Windows", "apps", "span3"));
+    tile("Folder map", "", "folders", "span2"),
+    tile("Search files", "", "search", "span2"),
+    tile("File types", "", "types", "span2"),
+    tile("Games and tips", "View only", "system", "span3", games),
+    tile("Installed apps", "", "apps", "span3"));
   const used = Math.round(r.used / r.total * 100), arc = 2 * Math.PI * 70;
   const gauge = el("div", { className: "gauge", role: "img", ariaLabel: `${used} percent of drive ${r.root} used` });
   gauge.innerHTML = `<svg viewBox="0 0 160 160" width="100%" height="100%" aria-hidden="true">
@@ -691,13 +743,13 @@ function showSummary() {
     <circle cx="80" cy="80" r="70" fill="none" stroke="#f3f4f2" stroke-width="10" stroke-dasharray="${arc * used / 100} ${arc}" transform="rotate(-90 80 80)"/>
     <text x="80" y="88" text-anchor="middle" fill="#f3f4f2" font-family="Bahnschrift,sans-serif" font-weight="700" font-size="46">${used}</text>
     <text x="80" y="114" text-anchor="middle" fill="#c2ced2" font-family="Bahnschrift,sans-serif" font-weight="600" font-size="15">% used</text></svg>`;
+  const skipped = r.denied > 0 && help("skipped folders", r.admin ? "Windows does not let this program read them."
+    : "Windows only lets an administrator read them. Close the program, then right-click it and choose Run as administrator for fuller results.");
   const info = el("section", { className: "info" },
     el("div", { className: "gaugebox" }, gauge, el("div", {},
       el("h1", { id: "heading", tabIndex: -1, className: r.root.length > 3 ? "drive long" : "drive", textContent: `Drive ${r.root}` }),
       el("p", { className: "drivesub", textContent: `${size(r.free)} free of ${size(r.total)}` }))),
-    el("div", { className: "plate" },
-      el("p", { textContent: `${plural(r.files, "file")} scanned in ${count(r.seconds)} seconds.` }),
-      r.denied ? el("p", { className: "alert", textContent: `${plural(r.denied, "folder")} could not be read${r.admin ? "." : ". Run as Administrator for fuller results."}` }) : null),
+    skipped ? el("div", { className: "plate" }, el("div", { className: "head" }, `${plural(r.denied, "folder")} skipped`, skipped[0]), skipped[1]) : null,
     el("div", {}, map, legend));
   $("summary").replaceChildren(el("div", { className: "home" }, info, deck));
 }
@@ -764,7 +816,7 @@ async function poll(fresh) {
   try {
     const s = await api("/api/status");
     if (s.error) return failure("Scan failed: " + s.error);
-    $("boot-version").textContent = $("head-version").textContent = "v" + s.version;
+    $("boot-version").textContent = "v" + s.version;
     $("drive").textContent = `Drive ${s.root} has ${size(s.used)} used of ${size(s.total)}. ${size(s.free)} free.`;
     if (s.started && !s.ready) {
       if ($("loading").hidden) { loading(true); screen("boot"); $("stage").focus(); }
