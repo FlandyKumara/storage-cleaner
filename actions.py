@@ -37,8 +37,10 @@ def has_link_in_path(path):
     return False
 
 
-def clear_folder(root, hours, keep=frozenset()):
-    """Permanently delete what is inside a cache folder. The folder itself stays. Locked files are skipped."""
+def clear_folder(root, hours, keep=frozenset(), only=()):
+    """Permanently delete what is inside a cache folder. The folder itself stays. Locked files are skipped.
+
+    With `only` (file name patterns), just the matching files directly inside it; subfolders are not entered."""
     freed = removed = skipped = 0
     if has_link_in_path(root):
         return freed, removed, 1
@@ -58,6 +60,8 @@ def clear_folder(root, hours, keep=frozenset()):
                 st = entry.stat(follow_symlinks=False)
                 if is_link(st):
                     continue  # never follow a link out of the folder
+                if only and (stat.S_ISDIR(st.st_mode) or not rules.name_matches(entry.name, only)):
+                    continue
                 if stat.S_ISDIR(st.st_mode):
                     walk(entry.path, False)
                     try:
@@ -124,7 +128,7 @@ def clean(selected, items, duplicate_groups):
         if item["kind"] == "cache":
             freed = removed = skipped = 0
             for root in item["roots"]:
-                f, r, s = clear_folder(root, item["hours"], rules.KEEP_NAMES)
+                f, r, s = clear_folder(root, item["hours"], rules.KEEP_NAMES, item["only"])
                 freed, removed, skipped = freed + f, removed + r, skipped + s
             log(f"cache {item['title']}: {removed} files, {freed} bytes, {skipped} skipped")
             results.append({"name": item["title"], "ok": True, "freed": freed, "recycled": 0,

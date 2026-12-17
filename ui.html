@@ -644,7 +644,7 @@ function showSummary() {
   const r = report, safe = sum(r.caches);
   const unique = new Map(r.sections.filter(s => s.id !== "dup").flatMap(s => s.items).map(i => [i.path, i]));
   const check = sum([...unique.values()]);
-  const games = sum(r.system.filter(n => n.title.startsWith("Game: ")));
+  const games = sum(r.system.filter(n => n.group));
   const parts = [["Safe to clean", safe, "safe"], ["To check", check, "check"], ["Games", games, "game"],
     ["Other used", Math.max(r.used - safe - check - games, 0), "other"], ["Free", r.free, "free"]];
   // Over the background art the colors must be bright, so the disk band has its own.

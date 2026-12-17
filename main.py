@@ -67,7 +67,8 @@ class State:
                     dup_items.append({"id": f"dup:{g}:{n}", "kind": "file", "path": path, "size": size,
                                       "mtime": os.path.getmtime(path), "group": g})
             sections.append({"id": "dup", "title": "Duplicate files (identical content)",
-                             "note": "Files in a group are exactly the same. Keep at least one copy in each group.",
+                             "line": "One copy in each group always stays.",
+                             "note": "Files in a group are exactly the same. If you tick every copy in a group, the whole group is skipped.",
                              "items": dup_items})
             self.items = {i["id"]: i for i in caches + [i for s in sections for i in s["items"]]}
             usage = shutil.disk_usage(scan.root)

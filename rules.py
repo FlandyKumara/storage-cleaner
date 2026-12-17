@@ -11,21 +11,36 @@ LOCAL = ENV.get("LOCALAPPDATA", os.path.join(HOME, "AppData", "Local"))
 ROAMING = ENV.get("APPDATA", os.path.join(HOME, "AppData", "Roaming"))
 WINDIR = ENV.get("SystemRoot", r"C:\Windows")
 DRIVE = os.path.splitdrive(WINDIR)[0] + os.sep
+PROGRAMS_X86 = os.path.join(DRIVE, "Program Files (x86)")
+STEAM = os.path.join(PROGRAMS_X86, "Steam")
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 INSTALLER_EXT = {".exe", ".msi", ".msix", ".msixbundle", ".appx", ".iso", ".img", ".apk"}
 ARCHIVE_EXT = {".zip", ".rar", ".7z", ".tar", ".gz"}
 
 
+CHROMIUM_CACHES = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache"]
+
+
 def _chromium(base):
-    names = ["Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache"]
-    return ([os.path.join(base, "*", n) for n in names]
+    """Only the cache folders of a Chromium profile. Cookies, logins and site data sit next to them and stay."""
+    return ([os.path.join(base, "*", n) for n in CHROMIUM_CACHES]
             + [os.path.join(base, n) for n in ("ShaderCache", "GrShaderCache", "GraphiteDawnCache")])
+
+
+def _profile(base):
+    """The same cache folders when the profile is the folder itself, not one level down."""
+    return [os.path.join(base, n) for n in CHROMIUM_CACHES]
 
 
 def _electron(name):
     return [os.path.join(ROAMING, name, n) for n in ("Cache", "Code Cache", "GPUCache", "CachedData")]
 
+
+OPERA = [os.path.join(root, "Opera Software", name) for root in (LOCAL, ROAMING)
+         for name in ("Opera Stable", "Opera GX Stable")]
+SPOTIFY = os.path.join(LOCAL, "Spotify")
+DELIVERY = ("Microsoft", "Windows", "DeliveryOptimization", "Cache")
 
 # id, title, explanation, folder patterns, minimum age (hours)
 CACHE_RULES = [
@@ -35,16 +50,37 @@ CACHE_RULES = [
      [os.path.join(WINDIR, "Temp")], 24),
     ("windows-update", "Windows Update downloads", "Update installers that were already used. Needs administrator.",
      [os.path.join(WINDIR, "SoftwareDistribution", "Download")], 72),
-    ("chrome", "Google Chrome cache", "Logins and history stay. Close Chrome first.",
+    ("delivery", "Delivery Optimization files", "Update files kept to share with other PCs. Needs administrator.",
+     [os.path.join(WINDIR, "ServiceProfiles", "NetworkService", "AppData", "Local", *DELIVERY),
+      os.path.join(WINDIR, "SoftwareDistribution", "DeliveryOptimization")], 72),
+    ("thumbs", "Thumbnail cache", "Explorer draws the small previews again. The ones it has open are skipped.",
+     [os.path.join(LOCAL, "Microsoft", "Windows", "Explorer")], 0),
+    ("chrome", "Google Chrome cache", "Logins and history stay.",
      _chromium(os.path.join(LOCAL, "Google", "Chrome", "User Data")), 0),
-    ("edge", "Microsoft Edge cache", "Logins and history stay. Close Edge first.",
+    ("edge", "Microsoft Edge cache", "Logins and history stay.",
      _chromium(os.path.join(LOCAL, "Microsoft", "Edge", "User Data")), 0),
-    ("brave", "Brave cache", "Logins and history stay. Close Brave first.",
+    ("brave", "Brave cache", "Logins and history stay.",
      _chromium(os.path.join(LOCAL, "BraveSoftware", "Brave-Browser", "User Data")), 0),
-    ("firefox", "Firefox cache", "Logins and history stay. Close Firefox first.",
+    ("firefox", "Firefox cache", "Logins and history stay.",
      [os.path.join(LOCAL, "Mozilla", "Firefox", "Profiles", "*", "cache2")], 0),
+    ("opera", "Opera / Opera GX cache", "Logins and history stay.",
+     [p for base in OPERA for p in _chromium(base) + _profile(base)], 0),
+    ("vivaldi", "Vivaldi cache", "Logins and history stay.",
+     _chromium(os.path.join(LOCAL, "Vivaldi", "User Data")), 0),
     ("vscode", "VS Code / Cursor cache", "Rebuilt automatically.", _electron("Code") + _electron("Cursor"), 0),
     ("discord", "Discord cache", "Rebuilt automatically.", _electron("discord"), 0),
+    ("slack", "Slack cache", "Messages and the login stay.", _electron("Slack"), 0),
+    ("teams", "Microsoft Teams cache", "Chats and the login stay.",
+     _chromium(os.path.join(LOCAL, "Packages", "MSTeams_8wekyb3d8bbwe", "LocalCache", "Microsoft", "MSTeams",
+                            "EBWebView")), 0),
+    ("whatsapp", "WhatsApp cache", "Chats and the login stay.",
+     _chromium(os.path.join(LOCAL, "Packages", "5319275A.WhatsAppDesktop_cv1g1gvanyjgm", "LocalCache",
+                            "EBWebView")), 0),
+    ("zoom", "Zoom cache", "Recordings, chats and the login stay.",
+     _chromium(os.path.join(ROAMING, "Zoom", "data", "WebviewCacheX64", "*", "EBWebView")), 0),
+    # Data and Storage are left out: downloaded songs can be in either one.
+    ("spotify", "Spotify page cache", "Covers and pages load again. Downloaded songs stay.",
+     _chromium(SPOTIFY) + _profile(os.path.join(SPOTIFY, "Browser", "*")), 0),
     ("npm", "npm cache", "Packages are downloaded again when needed.", [os.path.join(LOCAL, "npm-cache")], 0),
     ("yarn", "Yarn cache", "Packages are downloaded again.", [os.path.join(LOCAL, "Yarn", "Cache")], 0),
     ("pip", "pip cache (Python)", "Packages are downloaded again.", [os.path.join(LOCAL, "pip", "Cache")], 0),
@@ -52,18 +88,37 @@ CACHE_RULES = [
      [os.path.join(LOCAL, "NuGet", "v3-cache")], 0),
     ("gradle", "Gradle cache", "The first Android build afterwards will take longer.",
      [os.path.join(HOME, ".gradle", "caches")], 0),
+    ("conda", "conda package archives", "Downloaded again when needed. Environments are not touched.",
+     [os.path.join(HOME, *parts, "pkgs") for parts in (("anaconda3",), ("miniconda3",), (".conda",))], 0),
+    ("cargo", "Cargo cache (Rust)", "Crates are downloaded again.",
+     [os.path.join(HOME, ".cargo", "registry", "cache")], 0),
+    ("go", "Go cache", "Modules are downloaded again and the next build takes longer.",
+     [os.path.join(LOCAL, "go-build"), os.path.join(HOME, "go", "pkg", "mod", "cache", "download")], 0),
+    # shadercache sits inside steamapps, which this program never touches, so it is left out.
+    ("steam", "Steam cache", "Store pages load again. Games and the login stay.",
+     [os.path.join(STEAM, "appcache", "httpcache")] + _chromium(os.path.join(LOCAL, "Steam", "htmlcache")), 0),
+    ("epic", "Epic Games Launcher cache", "Store pages load again. Games and the login stay.",
+     _profile(os.path.join(LOCAL, "EpicGamesLauncher", "Saved", "webcache*")), 0),
     ("shader", "GPU shader cache", "Games may stutter at first while the cache is rebuilt.",
      [os.path.join(LOCAL, "NVIDIA", "DXCache"), os.path.join(LOCAL, "NVIDIA", "GLCache"),
       os.path.join(LOCAL, "AMD", "DxCache"), os.path.join(LOCAL, "AMD", "DxcCache"),
       os.path.join(LOCAL, "D3DSCache")], 0),
     ("arduino", "Arduino IDE package downloads", "Leftover board install archives. Installed boards are not touched.",
      [os.path.join(LOCAL, "Arduino15", "staging")], 24),
-    ("roblox", "Roblox asset cache", "Downloaded again while playing. Close Roblox first.",
+    ("roblox", "Roblox asset cache", "Downloaded again while playing.",
      [os.path.join(LOCAL, "Roblox", "rbx-storage"), os.path.join(LOCAL, "RobloxPCGDK", "rbx-storage")], 0),
     ("crash", "Crash dumps and error reports", "Only useful for debugging.",
      [os.path.join(LOCAL, "CrashDumps"), os.path.join(LOCAL, "Microsoft", "Windows", "WER"),
       os.path.join(DRIVE, "ProgramData", "Microsoft", "Windows", "WER", "ReportArchive")], 0),
 ]
+
+# Rules that take only some files directly inside their folders, never the whole folder.
+CACHE_FILES = {"thumbs": ("thumbcache_*.db",), "conda": ("*.conda", "*.tar.bz2")}
+
+# Shown as "Close X first", because an open app keeps its cache locked.
+CLOSE_FIRST = {"chrome": "Chrome", "edge": "Edge", "brave": "Brave", "firefox": "Firefox", "opera": "Opera",
+               "vivaldi": "Vivaldi", "slack": "Slack", "teams": "Teams", "whatsapp": "WhatsApp", "zoom": "Zoom",
+               "spotify": "Spotify", "steam": "Steam", "epic": "Epic Games", "roblox": "Roblox"}
 
 # Subfolders inside Temp that other tools are using.
 KEEP_NAMES = {"claude"}
@@ -111,8 +166,17 @@ def match_folders(scan, pattern):
     return hits
 
 
-def files_below(scan, root, keep=frozenset()):
-    """All files under root, except those under a first-level entry named `keep`."""
+def name_matches(name, patterns):
+    return any(fnmatch.fnmatchcase(name.lower(), p) for p in patterns)
+
+
+def files_below(scan, root, keep=frozenset(), only=()):
+    """All files under root, except those under a first-level entry named `keep`.
+
+    With `only` (file name patterns), just the matching files directly inside root."""
+    if only:
+        yield from (f for f in scan.files_in(root) if name_matches(f[1], only))
+        return
     stack = [c for c in scan.children.get(root, []) if os.path.basename(c).lower() not in keep]
     yield from (f for f in scan.files_in(root) if f[1].lower() not in keep)
     while stack:
@@ -129,14 +193,16 @@ def cache_items(scan):
         if not roots:
             continue
         size = count = 0
+        only = CACHE_FILES.get(rule_id, ())
         for root in roots:
-            for _, _, fsize, mtime, _ in files_below(scan, root, KEEP_NAMES):
+            for _, _, fsize, mtime, _ in files_below(scan, root, KEEP_NAMES, only):
                 if now - mtime >= hours * 3600:
                     size += fsize
                     count += 1
         if count:
             items.append({"id": "cache:" + rule_id, "kind": "cache", "title": title, "note": note,
-                          "size": size, "count": count, "roots": roots, "hours": hours})
+                          "size": size, "count": count, "roots": roots, "hours": hours, "only": only,
+                          "close": CLOSE_FIRST.get(rule_id, "")})
     return sorted(items, key=lambda i: -i["size"])
 
 
@@ -193,16 +259,17 @@ def review_items(scan):
         elif in_downloads and now - mtime > 90 * 86400 and size >= 10 * MB:
             old.append(row)
     sections = []
-    for kind, title, note, rows in [
-        ("installer", "Installers", "Once an app is installed, its installer is usually not needed. Check first: some .exe files are portable programs.", installers),
-        ("archive", "Zip/rar archives", "Make sure the contents are extracted or no longer needed.", archives),
-        ("big", "Large files (over 200 MB)", "Videos, datasets, virtual machines, backups, game files. Check them one by one.", big),
-        ("old", "Old downloads (over 90 days)", "Based on the last modified date.", old),
+    for kind, title, line, note, rows in [
+        ("installer", "Installers", "Some .exe files are portable programs.",
+         "Once an app is installed, its installer is usually not needed.", installers),
+        ("archive", "Zip/rar archives", "", "Make sure the contents are extracted or no longer needed.", archives),
+        ("big", "Large files (over 200 MB)", "", "Videos, datasets, virtual machines, backups, game files. Check them one by one.", big),
+        ("old", "Old downloads (over 90 days)", "", "Based on the last modified date.", old),
     ]:
         rows.sort(key=lambda r: -r[1])
         items = [{"id": f"{kind}:{n}", "kind": "file", "path": p, "size": s, "mtime": m}
                  for n, (p, s, m) in enumerate(rows[:300])]
-        sections.append({"id": kind, "title": title, "note": note, "items": items})
+        sections.append({"id": kind, "title": title, "line": line, "note": note, "items": items})
     sections.insert(2, dev_section(scan))
     return sections
 
@@ -232,7 +299,7 @@ def dev_section(scan):
     found.sort(key=lambda r: -r[1])
     items = [{"id": f"dev:{n}", "kind": "folder", "path": p, "size": s, "mtime": m}
              for n, (p, s, m) in enumerate(found)]
-    return {"id": "dev", "title": "Project dependency folders",
+    return {"id": "dev", "title": "Project dependency folders", "line": "",
             "note": "node_modules, .next, virtualenv. They can be rebuilt (npm install / pip install) as long as the dependency list still exists.",
             "items": items}
 
@@ -254,9 +321,14 @@ def system_notes(scan):
     sizes = {os.path.normcase(os.path.join(f, n)): s for f, n, s, *_ in scan.files_in(DRIVE)}
     notes = []
 
-    def add(title, size, how):
+    def add(title, size, how, group=""):
         if size > 100 * MB:
-            notes.append({"title": title, "size": size, "how": how})
+            notes.append({"title": title, "size": size, "how": how, "group": group})
+
+    def disk_files(*patterns):
+        """Total size of the virtual disks directly inside the matching folders."""
+        return sum(f[2] for p in patterns for folder in match_folders(scan, p)
+                   for f in scan.files_in(folder) if f[1].lower().endswith(".vhdx"))
 
     add("hiberfil.sys (hibernation)", sizes.get(os.path.normcase(DRIVE + "hiberfil.sys"), 0),
         "If you never use Hibernate: open an Administrator terminal and run  powercfg /hibernate off  (this also turns off Fast Startup).")
@@ -278,15 +350,21 @@ def system_notes(scan):
         (os.path.join(LOCAL, "Arduino15", "packages"), "Installed Arduino boards", "Arduino IDE > Boards Manager > Remove the boards you no longer use."),
     ]:
         add(title, scan.folders.get(path, [0])[0], how)
+    docker = os.path.join(LOCAL, "Docker", "wsl")
+    add("Docker disk", disk_files(docker, os.path.join(docker, "*"), os.path.join(docker, "*", "*")),
+        "Run  docker system prune  to remove stopped containers, unused networks, dangling images and build cache. The disk file keeps its size until it is compacted: quit Docker Desktop, run  wsl --shutdown , then in diskpart use  select vdisk file=\"path to the .vhdx\"  and  compact vdisk . Do not delete the file.")
+    add("WSL Linux disks", disk_files(os.path.join(LOCAL, "wsl", "*"), os.path.join(LOCAL, "Packages", "*", "LocalState")),
+        "Delete files you do not need inside Linux. Then run  wsl --shutdown  and in diskpart use  select vdisk file=\"path to ext4.vhdx\"  and  compact vdisk . Do not delete the file: your Linux system is in it.")
     # Games on other drives: set STORAGE_CLEANER_GAME_DIRS to folders that hold one folder per game, separated by ";".
-    extra = [(os.path.normpath(d.strip()), "Uninstall it through the launcher it came from.")
+    extra = [(os.path.normpath(d.strip()), "Games in " + os.path.normpath(d.strip()),
+              "Uninstall them through the launcher they came from.")
              for d in ENV.get("STORAGE_CLEANER_GAME_DIRS", "").split(";") if d.strip()]
-    for library, how in [
-        (os.path.join(DRIVE, "Program Files (x86)", "Steam", "steamapps", "common"), "Uninstall in Steam > Library > right-click the game > Manage > Uninstall."),
+    for library, group, how in [
+        (os.path.join(STEAM, "steamapps", "common"), "Steam games", "Uninstall in Steam > Library > right-click the game > Manage > Uninstall."),
         *extra,
     ]:
         for game in scan.children.get(library, []):
-            add("Game: " + os.path.basename(game), scan.folders[game][0], how)
+            add(os.path.basename(game), scan.folders[game][0], how, group)
     return sorted(notes, key=lambda n: -n["size"])
 
 

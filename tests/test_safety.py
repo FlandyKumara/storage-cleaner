@@ -1,4 +1,5 @@
 """Safety tests. They only work inside a temporary folder they create themselves.  python -m unittest discover tests"""
+import importlib.util
 import json
 import os
 import subprocess
@@ -100,6 +101,96 @@ class Safety(unittest.TestCase):
         with mock.patch.object(rules, "CACHE_RULES", rule):
             item = rules.cache_items(scan)[0]
         self.assertEqual((item["count"], item["size"], len(item["roots"])), (2, 5, 2))
+
+    def rules_for_fake_user(self):
+        """A second copy of rules.py whose user and Windows folders are inside the temp folder."""
+        env = {"USERPROFILE": self.path("me"), "LOCALAPPDATA": self.path("me", "Local"),
+               "APPDATA": self.path("me", "Roaming"), "SystemRoot": self.path("Windows")}
+        spec = importlib.util.spec_from_file_location("rules_fake_user", rules.__file__)
+        fake = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(os.environ, env):
+            spec.loader.exec_module(fake)
+        return fake
+
+    def test_every_cache_rule_finds_its_folder_and_spares_the_neighbours(self):
+        fake = self.rules_for_fake_user()
+        neighbours = []
+        for rule_id, _, _, patterns, _ in fake.CACHE_RULES:
+            for pattern in patterns:
+                if not fake.under(pattern, self.dir):
+                    continue  # on the real drive (Steam in Program Files)
+                folder = pattern.replace("*", "x")
+                name = fake.CACHE_FILES.get(rule_id, ("data.bin",))[0].replace("*", "1")
+                write(os.path.join(folder, name), age_hours=100)
+                for private in ("Cookies", os.path.join("Local Storage", "db"), os.path.join("IndexedDB", "db")):
+                    neighbours.append(os.path.join(os.path.dirname(folder), private))
+        for path in neighbours:
+            write(path, age_hours=100)
+        scan = scanner.Scan(self.dir).run()
+        items = {i["id"]: i for i in fake.cache_items(scan)}
+        self.assertEqual(set(items), {"cache:" + r[0] for r in fake.CACHE_RULES})
+        app_rules = set(fake.CLOSE_FIRST) - {"firefox", "roblox"}
+        for rule_id in app_rules:
+            for root in items["cache:" + rule_id]["roots"]:
+                for path in neighbours:
+                    self.assertFalse(fake.under(path, root), (rule_id, path))
+
+    def test_cache_rules_stay_out_of_personal_and_protected_places(self):
+        self.assertEqual(len({r[0] for r in rules.CACHE_RULES}), len(rules.CACHE_RULES))
+        ids = {r[0] for r in rules.CACHE_RULES}
+        self.assertLessEqual(set(rules.CACHE_FILES) | set(rules.CLOSE_FIRST), ids)
+        personal = [os.path.join(rules.HOME, n) for n in ("Documents", "Desktop", "Downloads", "Pictures", "Videos", "Music")]
+        broad = [rules.DRIVE, rules.HOME, rules.LOCAL, rules.ROAMING, rules.WINDIR, rules.PROGRAMS_X86, rules.STEAM,
+                 rules.SPOTIFY, os.path.join(rules.SPOTIFY, "Data"), os.path.join(rules.SPOTIFY, "Storage")]
+        for rule_id, _, _, patterns, _ in rules.CACHE_RULES:
+            for pattern in patterns:
+                self.assertTrue(os.path.isabs(pattern), pattern)
+                self.assertFalse(any(rules.under(pattern, p) for p in personal), pattern)
+                self.assertFalse(any(rules.under(b, pattern) for b in broad), pattern)
+                self.assertFalse({p.lower() for p in pattern.split(os.sep)} & rules.PROTECTED_PARTS, pattern)
+
+    def test_thumbnail_rule_takes_only_thumbcache_files(self):
+        fake = self.rules_for_fake_user()
+        folder = os.path.join(fake.LOCAL, "Microsoft", "Windows", "Explorer")
+        keep = ["iconcache_16.db", "ExplorerStartupLog.etl", "thumbcache_16.db.bak", os.path.join("sub", "thumbcache_1.db")]
+        gone = ["thumbcache_16.db", "ThumbCache_idx.db"]
+        for name in keep + gone:
+            write(os.path.join(folder, name), b"abc", age_hours=1)
+        item = fake.cache_items(scanner.Scan(self.dir).run())[0]
+        self.assertEqual((item["id"], item["count"], item["size"]), ("cache:thumbs", 2, 6))
+        result = actions.clean([item["id"]], {item["id"]: item}, [])[0]
+        self.assertEqual(result["freed"], 6)
+        self.assertEqual([n for n in keep if not os.path.exists(os.path.join(folder, n))], [])
+        self.assertEqual([n for n in gone if os.path.exists(os.path.join(folder, n))], [])
+
+    def test_conda_rule_takes_only_package_archives(self):
+        fake = self.rules_for_fake_user()
+        pkgs = os.path.join(fake.HOME, "miniconda3", "pkgs")
+        write(os.path.join(pkgs, "numpy-1.conda"), age_hours=1)
+        write(os.path.join(pkgs, "urls.txt"), age_hours=1)
+        write(os.path.join(pkgs, "numpy-1", "lib", "a.tar.bz2"), age_hours=1)
+        item = fake.cache_items(scanner.Scan(self.dir).run())[0]
+        actions.clean([item["id"]], {item["id"]: item}, [])
+        left = sorted(os.path.relpath(os.path.join(f, n), pkgs) for f, _, names in os.walk(pkgs) for n in names)
+        self.assertEqual(left, [os.path.join("numpy-1", "lib", "a.tar.bz2"), "urls.txt"])
+
+    def test_virtual_disks_and_games_are_listed_in_system_notes(self):
+        fake = self.rules_for_fake_user()
+        disk = os.path.join(fake.LOCAL, "Docker", "wsl", "disk")
+        linux = os.path.join(fake.LOCAL, "wsl", "{id}")
+        game = self.path("games", "Big Game")
+        scan = scanner.Scan(self.dir)
+        for folder, name in ((disk, "docker_data.vhdx"), (linux, "ext4.vhdx"), (game, "data.pak")):
+            write(os.path.join(folder, name))
+        scan.run()
+        rows = {os.path.join(f, n): (f, n, 200 * fake.MB, m, c) for f, n, _, m, c in scan.files}
+        scan.files_in = lambda folder: (r for r in rows.values() if r[0] == folder)
+        scan.folders[game][0] = 200 * fake.MB
+        with mock.patch.dict(fake.ENV, {"STORAGE_CLEANER_GAME_DIRS": self.path("games")}):
+            notes = {n["title"]: n for n in fake.system_notes(scan)}
+        self.assertEqual(set(notes), {"Docker disk", "WSL Linux disks", "Big Game"})
+        self.assertEqual(notes["Big Game"]["group"], "Games in " + self.path("games"))
+        self.assertEqual(notes["Docker disk"]["group"], "")
 
     def test_protected_locations(self):
         for p in [rules.DRIVE, rules.WINDIR, os.path.join(rules.WINDIR, "System32", "x.dll"), rules.HOME,
