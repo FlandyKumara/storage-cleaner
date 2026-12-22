@@ -49,10 +49,11 @@ Other options:
 - Games installed outside the Steam default folder: set `STORAGE_CLEANER_GAME_DIRS` to the folders that hold one folder per game, separated by `;`, before starting.
 
 ## What it does
-- **Cache and temporary files** (browsers, npm, pip, shader caches, crash dumps, and more) are deleted permanently. Files in use are skipped.
+- **Cache and temporary files** are deleted permanently: browsers (Chrome, Edge, Brave, Firefox, Opera, Vivaldi), apps (Spotify, Teams, Slack, WhatsApp, Zoom, Discord, VS Code), launchers (Steam, Epic), developer caches (npm, pip, conda, Cargo, Go, Gradle and more), the thumbnail cache, Windows Update and Delivery Optimization files, shader caches and crash dumps. Only the cache folders are taken: logins, chats, downloaded songs and games stay. Files in use are skipped, and a row shows which app to close first.
 - **Personal files** (installers, archives, large files, old downloads, duplicates, dependency folders such as `node_modules`) go to the Recycle Bin, so space is freed only after you empty it.
-- **Games, installed apps, and system items** are only listed, with the official way to remove them.
+- **Games, installed apps, and system items** are only listed, with the official way to remove them. Games are grouped by launcher, and Docker and WSL disks come with the commands that shrink them.
 - A folder map, file search, and file-type totals help you look around. They never delete anything.
+- Each page keeps its explanation behind a small **?** next to the title, so the lists stay short.
 - **Background**: the **Change background** button (bottom right of the title screen, and in the top bar) lets you use any picture on your PC instead of the default art. Drag the picture and use the zoom slider to pick which part shows. A copy is kept in `%LOCALAPPDATA%\StorageCleaner`, and **Use default art** brings the original back.
 
 ## Safety rules
